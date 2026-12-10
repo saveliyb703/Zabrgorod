@@ -2,15 +2,15 @@ package ru.zabrgorod.abandonedcity.neoforge;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.ChunkPos;
 
 /**
- * Deterministic chunk-based city districts. Each tile is generated only when
- * Minecraft creates its chunk, so revisiting saved chunks never rebuilds it.
+ * Deterministic abandoned-city districts. Chunks are decorated only when
+ * first generated; saved chunks are never rebuilt when the player returns.
  */
 public final class CityWorldGenerator {
     private static final int REGION_CHUNKS = 16;
@@ -23,9 +23,7 @@ public final class CityWorldGenerator {
 
         int regionX = Math.floorDiv(chunkPos.x, REGION_CHUNKS);
         int regionZ = Math.floorDiv(chunkPos.z, REGION_CHUNKS);
-        long seed = level.getSeed();
-
-        long regionHash = mix(seed ^ (long) regionX * 341873128712L
+        long regionHash = mix(level.getSeed() ^ (long) regionX * 341873128712L
                 ^ (long) regionZ * 132897987541L);
         if (Math.floorMod(regionHash, 4) != 0) return;
 
@@ -41,73 +39,179 @@ public final class CityWorldGenerator {
         int totalY = 0;
         for (int x = 4; x <= 13; x++) {
             for (int z = 4; z <= 13; z++) {
-                int y = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, startX + x, startZ + z) - 1;
+                int y = surface(level, startX + x, startZ + z);
                 minY = Math.min(minY, y);
                 maxY = Math.max(maxY, y);
                 totalY += y;
             }
         }
+        // Avoid carving buildings into steep hillsides or floating them above valleys.
         if (maxY - minY > 3) return;
         int baseY = Math.round(totalY / 100.0F);
 
-        // Two-block streets run along chunk borders and connect district tiles.
-        for (int i = 0; i < 16; i++) {
-            placeRoad(level, startX, startZ, i, 0);
-            placeRoad(level, startX, startZ, i, 1);
-            placeRoad(level, startX, startZ, 0, i);
-            placeRoad(level, startX, startZ, 1, i);
-        }
+        buildRoads(level, startX, startZ);
 
-        // Every suitable city chunk contributes one ruined building.
         long tileHash = mix(regionHash ^ (long) chunkPos.x * 73428767L
                 ^ (long) chunkPos.z * 912931L);
-        int width = 7 + (int) Math.floorMod(tileHash, 3);
-        int depth = 7 + (int) Math.floorMod(tileHash >>> 5, 3);
-        int height = 3 + (int) Math.floorMod(tileHash >>> 10, 3);
-        Block wall = switch ((int) Math.floorMod(tileHash >>> 15, 3)) {
+        int width = 8 + (int) Math.floorMod(tileHash, 3);
+        int depth = 8 + (int) Math.floorMod(tileHash >>> 5, 3);
+        int style = (int) Math.floorMod(tileHash >>> 9, 4);
+        int floors = style == 0 ? 3 : style == 2 ? 2 : 1 + (int) Math.floorMod(tileHash >>> 12, 2);
+        int height = floors * 3;
+        Block wall = switch ((int) Math.floorMod(tileHash >>> 15, 4)) {
             case 0 -> Blocks.CRACKED_STONE_BRICKS;
             case 1 -> Blocks.MOSSY_STONE_BRICKS;
-            default -> Blocks.COBBLED_DEEPSLATE;
+            case 2 -> Blocks.COBBLED_DEEPSLATE;
+            default -> Blocks.BRICKS;
         };
-        buildRuin(level, startX + 4, baseY, startZ + 4, width, depth, height, wall, tileHash);
+
+        buildRuin(level, startX + 5, baseY, startZ + 5,
+                width, depth, height, wall, style, tileHash);
+        addStreetDetails(level, startX, startZ, baseY, tileHash);
     }
 
-    private static void placeRoad(ServerLevel level, int startX, int startZ, int x, int z) {
-        int worldX = startX + x;
-        int worldZ = startZ + z;
-        int y = level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, worldX, worldZ) - 1;
-        level.setBlock(new BlockPos(worldX, y, worldZ), Blocks.GRAY_CONCRETE.defaultBlockState(), 2);
+    private static int surface(ServerLevel level, int x, int z) {
+        return level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z) - 1;
+    }
+
+    private static void buildRoads(ServerLevel level, int startX, int startZ) {
+        for (int i = 0; i < 16; i++) {
+            for (int lane = 0; lane < 4; lane++) {
+                Block road = lane == 0 || lane == 3 ? Blocks.ANDESITE : Blocks.GRAY_CONCRETE;
+                putSurface(level, startX + i, startZ + lane, road);
+                putSurface(level, startX + lane, startZ + i, road);
+            }
+            // Faded, broken yellow lane markings.
+            if (Math.floorMod(i, 8) < 3) {
+                putSurface(level, startX + i, startZ + 1, Blocks.YELLOW_CONCRETE);
+                putSurface(level, startX + 1, startZ + i, Blocks.YELLOW_CONCRETE);
+            }
+            // Raised, cracked-looking sidewalks around the block.
+            putSurface(level, startX + i, startZ + 4, Blocks.STONE_BRICK_SLAB);
+            putSurface(level, startX + 4, startZ + i, Blocks.STONE_BRICK_SLAB);
+        }
+    }
+
+    private static void putSurface(ServerLevel level, int x, int z, Block block) {
+        int y = surface(level, x, z);
+        level.setBlock(new BlockPos(x, y, z), block.defaultBlockState(), 2);
     }
 
     private static void buildRuin(ServerLevel level, int x0, int y, int z0,
-                                  int width, int depth, int height, Block wall, long seed) {
+                                  int width, int depth, int height, Block wall,
+                                  int style, long seed) {
+        Block floor = style == 2 ? Blocks.ANDESITE : Blocks.CRACKED_STONE_BRICKS;
+        Block roof = style == 2 ? Blocks.DEEPSLATE_TILES : Blocks.STONE_BRICKS;
+
+        // Broken foundation and interior floors.
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < depth; z++) {
-                level.setBlock(new BlockPos(x0 + x, y, z0 + z),
-                        Blocks.CRACKED_STONE_BRICKS.defaultBlockState(), 2);
+                set(level, x0 + x, y, z0 + z,
+                        Math.floorMod(x * 13 + z * 7 + (int) seed, 5) == 0
+                                ? Blocks.GRAVEL : floor);
+                for (int floorLevel = 1; floorLevel < height; floorLevel += 3) {
+                    if (Math.floorMod(x * 5 + z * 11 + floorLevel + (int) seed, 6) != 0) {
+                        set(level, x0 + x, y + floorLevel, z0 + z,
+                                Math.floorMod(x + z, 4) == 0 ? Blocks.OAK_PLANKS : floor);
+                    }
+                }
+            }
+        }
+
+        // Outer shell: windows, missing wall sections and a broken entrance.
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < depth; z++) {
                 boolean edge = x == 0 || z == 0 || x == width - 1 || z == depth - 1;
                 if (!edge) continue;
                 for (int h = 1; h <= height; h++) {
-                    boolean doorway = z == 0 && x == width / 2 && h <= 2;
-                    boolean brokenWindow = h == 2 && ((x + z) % 3 == 0);
-                    Block block = doorway ? Blocks.AIR : brokenWindow ? Blocks.GLASS_PANE : wall;
-                    level.setBlock(new BlockPos(x0 + x, y + h, z0 + z),
-                            block.defaultBlockState(), 2);
+                    boolean doorway = z == 0 && x >= width / 2 - 1 && x <= width / 2 && h <= 2;
+                    boolean windowLevel = h % 3 == 2;
+                    boolean windowPosition = (x + z) % 3 == 0;
+                    boolean missingWall = Math.floorMod(x * 19 + z * 23 + h * 31 + (int) seed, 17) == 0;
+                    Block block;
+                    if (doorway || missingWall) {
+                        block = Blocks.AIR;
+                    } else if (windowLevel && windowPosition) {
+                        block = Math.floorMod(x + z + h, 3) == 0
+                                ? Blocks.GLASS_PANE : Blocks.AIR;
+                    } else {
+                        block = wall;
+                    }
+                    set(level, x0 + x, y + h, z0 + z, block);
                 }
             }
         }
+
+        // Roofs are intentionally incomplete, with a collapsed corner.
         int roofY = y + height + 1;
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < depth; z++) {
-                if (Math.floorMod(x * 31 + z * 17 + (int) seed, 7) != 0) {
-                    level.setBlock(new BlockPos(x0 + x, roofY, z0 + z),
-                            Blocks.DEEPSLATE_TILES.defaultBlockState(), 2);
+                int pattern = Math.floorMod(x * 31 + z * 17 + (int) seed, 9);
+                if (pattern > 1 && !(x > width - 3 && z < 3)) {
+                    set(level, x0 + x, roofY, z0 + z, roof);
                 }
             }
         }
-        level.setBlock(new BlockPos(x0 + 1, y + 1, z0 + 1), Blocks.GRAVEL.defaultBlockState(), 2);
-        level.setBlock(new BlockPos(x0 + width - 2, y + 1, z0 + depth - 2),
-                Blocks.COBWEB.defaultBlockState(), 2);
+
+        // Shopfront awning or factory chimney makes silhouettes less repetitive.
+        if (style == 1) {
+            for (int x = 1; x < width - 1; x++) {
+                set(level, x0 + x, y + 3, z0, x % 2 == 0 ? Blocks.RED_WOOL : Blocks.WHITE_WOOL);
+            }
+        } else if (style == 2) {
+            int chimneyX = x0 + width - 2;
+            int chimneyZ = z0 + depth - 2;
+            for (int h = 1; h <= 5; h++) {
+                set(level, chimneyX, roofY + h, chimneyZ, Blocks.BRICKS);
+            }
+            set(level, chimneyX, roofY + 6, chimneyZ, Blocks.COBBLESTONE_WALL);
+        }
+
+        // Debris gathers at the foot of broken walls; moss and weeds reclaim corners.
+        for (int x = -1; x <= width; x++) {
+            for (int z = -1; z <= depth; z++) {
+                if (x >= 0 && x < width && z >= 0 && z < depth) continue;
+                int roll = Math.floorMod(x * 37 + z * 53 + (int) seed, 13);
+                if (roll == 0) set(level, x0 + x, y, z0 + z, Blocks.COBBLESTONE);
+                else if (roll == 1) set(level, x0 + x, y, z0 + z, Blocks.MOSS_BLOCK);
+                else if (roll == 2) set(level, x0 + x, y, z0 + z, Blocks.COARSE_DIRT);
+            }
+        }
+
+        // Interior traces: cobwebs, rubble and a few surviving timber supports.
+        set(level, x0 + 1, y + 1, z0 + 1, Blocks.COBWEB);
+        set(level, x0 + width - 2, y + 1, z0 + depth - 2, Blocks.GRAVEL);
+        if (height >= 6) {
+            set(level, x0 + 2, y + 4, z0 + 2, Blocks.OAK_LOG);
+            set(level, x0 + 2, y + 5, z0 + 2, Blocks.OAK_LOG);
+        }
+    }
+
+    private static void addStreetDetails(ServerLevel level, int startX, int startZ,
+                                         int baseY, long seed) {
+        // A surviving lamp at the corner of selected blocks.
+        if (Math.floorMod(seed, 3) == 0) {
+            int x = startX + 4;
+            int z = startZ + 4;
+            int y = surface(level, x, z) + 1;
+            set(level, x, y, z, Blocks.COBBLESTONE_WALL);
+            set(level, x, y + 1, z, Blocks.IRON_BARS);
+            set(level, x, y + 2, z, Blocks.LANTERN);
+        }
+
+        // Small roadside damage: potholes, gravel and weeds.
+        for (int i = 0; i < 5; i++) {
+            int x = startX + 5 + (int) Math.floorMod(seed >>> (i * 5), 9);
+            int z = startZ + 1 + (int) Math.floorMod(seed >>> (i * 7 + 3), 2);
+            if (Math.floorMod(seed >>> (i * 3), 4) == 0) {
+                int y = surface(level, x, z);
+                set(level, x, y, z, Blocks.COARSE_DIRT);
+            }
+        }
+    }
+
+    private static void set(ServerLevel level, int x, int y, int z, Block block) {
+        level.setBlock(new BlockPos(x, y, z), block.defaultBlockState(), 2);
     }
 
     private static long mix(long value) {
