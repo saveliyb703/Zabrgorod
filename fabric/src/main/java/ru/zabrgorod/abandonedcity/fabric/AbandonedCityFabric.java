@@ -1,19 +1,40 @@
 package ru.zabrgorod.abandonedcity.fabric;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import com.mojang.brigadier.CommandDispatcher;
+import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockBehaviour;
 
 public final class AbandonedCityFabric implements ModInitializer {
     public static final String MOD_ID = "abandonedcity";
+
+    private static final List<Item> CREATIVE_ITEMS = new ArrayList<>();
+    private static final Map<String, Item> MOD_ITEMS = new HashMap<>();
 
     @Override
     public void onInitialize() {
@@ -31,6 +52,7 @@ public final class AbandonedCityFabric implements ModInitializer {
         registerItem("combat_shotgun", new Item.Properties().stacksTo(1).durability(600));
         registerItem("gas_mask", new Item.Properties().stacksTo(1).durability(240));
         registerItem("kevlar_vest", new Item.Properties().stacksTo(1).durability(500));
+
         registerBlock("city_brick", 2.0F, 6.0F);
         registerBlock("rusted_metal", 3.0F, 8.0F);
         registerBlock("rubble_concrete", 1.8F, 6.0F);
@@ -39,14 +61,134 @@ public final class AbandonedCityFabric implements ModInitializer {
         registerBlock("road_marking", 0.5F, 1.0F);
         registerBlock("barricade", 2.5F, 5.0F);
         registerBlock("supply_crate", 2.0F, 4.0F);
+
+        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.INGREDIENTS)
+                .register(entries -> CREATIVE_ITEMS.forEach(entries::accept));
+
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                registerCommands(dispatcher));
     }
 
-    private static void registerItem(String name, Item.Properties properties) {
+    private static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
+        dispatcher.register(Commands.literal("abandonedcity")
+                .then(Commands.literal("city").executes(context ->
+                        spawnCity(context.getSource().getPlayerOrException())))
+                .then(Commands.literal("kit").executes(context ->
+                        giveStarterKit(context.getSource().getPlayerOrException()))));
+    }
+
+    private static int spawnCity(ServerPlayer player) {
+        ServerLevel level = player.level();
+        BlockPos origin = player.blockPosition().offset(12, -1, 12);
+
+        // A compact test district: roads, three ruined buildings and street lamps.
+        for (int x = -13; x <= 16; x++) {
+            for (int z = -11; z <= 18; z++) {
+                if ((z >= 0 && z <= 3) || (x >= 0 && x <= 3)) {
+                    set(level, origin.offset(x, 0, z), Blocks.GRAY_CONCRETE);
+                }
+            }
+        }
+
+        for (int x = -13; x <= 16; x += 6) {
+            set(level, origin.offset(x, 0, 1), Blocks.YELLOW_CONCRETE);
+            set(level, origin.offset(x, 0, 2), Blocks.YELLOW_CONCRETE);
+        }
+
+        buildBuilding(level, origin.offset(-11, 0, -9), 8, 8, 4,
+                Blocks.MOSSY_STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS);
+        buildBuilding(level, origin.offset(6, 0, -9), 8, 9, 5,
+                Blocks.CRACKED_STONE_BRICKS, Blocks.DEEPSLATE_TILES);
+        buildBuilding(level, origin.offset(-3, 0, 8), 9, 7, 3,
+                Blocks.COBBLESTONE, Blocks.DARK_OAK_PLANKS);
+
+        buildStreetLamp(level, origin.offset(-2, 0, -2));
+        buildStreetLamp(level, origin.offset(5, 0, 5));
+        set(level, origin.offset(-5, 0, 4), Blocks.GRAVEL);
+        set(level, origin.offset(-6, 0, 4), Blocks.COARSE_DIRT);
+        set(level, origin.offset(5, 0, -4), Blocks.COBWEB);
+
+        player.sendSystemMessage(Component.literal(
+                "Abandoned City: тестовый городской квартал построен примерно в 12 блоках впереди."));
+        return 1;
+    }
+
+    private static void buildBuilding(ServerLevel level, BlockPos base, int width, int depth,
+                                      int wallHeight, Block wall, Block roof) {
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < depth; z++) {
+                set(level, base.offset(x, 0, z), Blocks.CRACKED_STONE_BRICKS);
+
+                boolean edge = x == 0 || z == 0 || x == width - 1 || z == depth - 1;
+                if (!edge) {
+                    continue;
+                }
+
+                for (int y = 1; y <= wallHeight; y++) {
+                    boolean entrance = z == 0 && x == width / 2 && y <= 2;
+                    boolean window = y == 2 && (
+                            ((z == 0 || z == depth - 1) && (x == 2 || x == width - 3))
+                            || ((x == 0 || x == width - 1) && (z == 2 || z == depth - 3)));
+                    Block block = entrance ? Blocks.AIR : window ? Blocks.GLASS_PANE : wall;
+                    set(level, base.offset(x, y, z), block);
+                }
+                set(level, base.offset(x, wallHeight + 1, z), roof);
+            }
+        }
+
+        for (int x = 1; x < width - 1; x++) {
+            for (int z = 1; z < depth - 1; z++) {
+                set(level, base.offset(x, wallHeight + 1, z), roof);
+            }
+        }
+
+        // Rubble inside makes the buildings look abandoned rather than unfinished.
+        set(level, base.offset(1, 1, 1), Blocks.GRAVEL);
+        set(level, base.offset(width - 2, 1, depth - 2), Blocks.COBWEB);
+    }
+
+    private static void buildStreetLamp(ServerLevel level, BlockPos base) {
+        set(level, base, Blocks.COBBLESTONE_WALL);
+        set(level, base.above(), Blocks.IRON_BARS);
+        set(level, base.above(2), Blocks.IRON_BARS);
+        set(level, base.above(3), Blocks.LANTERN);
+    }
+
+    private static void set(ServerLevel level, BlockPos pos, Block block) {
+        level.setBlockAndUpdate(pos, block.defaultBlockState());
+    }
+
+    private static int giveStarterKit(ServerPlayer player) {
+        give(player, "scrap", 16);
+        give(player, "canned_food", 8);
+        give(player, "expired_canned_food", 2);
+        give(player, "pistol_ammo", 32);
+        give(player, "rifle_ammo", 32);
+        give(player, "shotgun_shell", 16);
+        give(player, "field_pistol", 1);
+        give(player, "gas_mask", 1);
+        give(player, "kevlar_vest", 1);
+        player.sendSystemMessage(Component.literal(
+                "Abandoned City: стартовый набор выдан. Оружие пока является прототипом предметов."));
+        return 1;
+    }
+
+    private static void give(ServerPlayer player, String name, int count) {
+        Item item = MOD_ITEMS.get(name);
+        if (item != null) {
+            player.getInventory().add(new ItemStack(item, count));
+        }
+    }
+
+    private static Item registerItem(String name, Item.Properties properties) {
         ResourceKey<Item> key = ResourceKey.create(Registries.ITEM, id(name));
-        Registry.register(BuiltInRegistries.ITEM, key, new Item(properties.setId(key)));
+        Item item = Registry.register(BuiltInRegistries.ITEM, key, new Item(properties.setId(key)));
+        CREATIVE_ITEMS.add(item);
+        MOD_ITEMS.put(name, item);
+        return item;
     }
 
-    private static void registerBlock(String name, float hardness, float resistance) {
+    private static Item registerBlock(String name, float hardness, float resistance) {
         Identifier identifier = id(name);
         ResourceKey<Block> blockKey = ResourceKey.create(Registries.BLOCK, identifier);
         BlockBehaviour.Properties properties = BlockBehaviour.Properties.of()
@@ -55,8 +197,11 @@ public final class AbandonedCityFabric implements ModInitializer {
         Block block = Registry.register(BuiltInRegistries.BLOCK, blockKey, new Block(properties));
 
         ResourceKey<Item> itemKey = ResourceKey.create(Registries.ITEM, identifier);
-        Registry.register(BuiltInRegistries.ITEM, itemKey,
+        Item blockItem = Registry.register(BuiltInRegistries.ITEM, itemKey,
                 new BlockItem(block, new Item.Properties().setId(itemKey)));
+        CREATIVE_ITEMS.add(blockItem);
+        MOD_ITEMS.put(name, blockItem);
+        return blockItem;
     }
 
     private static Identifier id(String path) {
