@@ -26,6 +26,7 @@ public final class ModCreativeTabs {
                         output.accept(ModItems.FIELD_PISTOL.get());
                         output.accept(ModItems.CITY_RIFLE.get());
                         output.accept(ModItems.COMBAT_SHOTGUN.get());
+                        output.accept(ModItems.FRAG_GRENADE.get());
                         output.accept(ModItems.GAS_MASK.get());
                         output.accept(ModItems.KEVLAR_VEST.get());
                         output.accept(ModItems.CITY_BRICK_ITEM.get());
