@@ -47,18 +47,18 @@ public final class FirearmItem extends Item {
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack weapon = player.getItemInHand(hand);
         if (player.isShiftKeyDown()) {
-            if (!level.isClientSide && reload(player, weapon)) {
+            if (!level.isClientSide() && reload(player, weapon)) {
                 player.getCooldowns().addCooldown(this, 8);
             }
             return InteractionResult.SUCCESS;
         }
         if (weapon.getDamageValue() >= magazineSize) {
-            if (!level.isClientSide) {
+            if (!level.isClientSide()) {
                 player.displayClientMessage(Component.literal("Магазин пуст. Зажми Shift и нажми ПКМ для перезарядки."), true);
             }
             return InteractionResult.SUCCESS;
         }
-        if (!level.isClientSide && level instanceof ServerLevel serverLevel) {
+        if (!level.isClientSide() && level instanceof ServerLevel serverLevel) {
             Vec3 look = player.getLookAngle().normalize();
             for (int i = 0; i < pellets; i++) {
                 Vec3 shot = look.add(
@@ -72,6 +72,7 @@ public final class FirearmItem extends Item {
             weapon.setDamageValue(Math.min(magazineSize, weapon.getDamageValue() + 1));
             player.getCooldowns().addCooldown(this, cooldown);
             player.setDeltaMovement(player.getDeltaMovement().subtract(look.scale(recoil)));
+            player.setXRot(player.getXRot() - (pellets > 1 ? 2.4F : 1.1F));
             serverLevel.sendParticles(ParticleTypes.SMOKE, player.getX() + look.x * 0.7,
                     player.getEyeY() - 0.1, player.getZ() + look.z * 0.7,
                     2, 0.025, 0.025, 0.025, 0.005);
@@ -84,7 +85,7 @@ public final class FirearmItem extends Item {
             player.displayClientMessage(Component.literal("Магазин уже полный."), true);
             return false;
         }
-        int needed = magazineSize - (magazineSize - weapon.getDamageValue());
+        int needed = weapon.getDamageValue();
         int available = 0;
         for (ItemStack stack : player.getInventory().items) {
             if (stack.is(ammunition)) available += stack.getCount();
