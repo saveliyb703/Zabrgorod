@@ -6,10 +6,10 @@ import java.util.List;
 import java.util.Map;
 
 import com.mojang.brigadier.CommandDispatcher;
-import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
+import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -22,6 +22,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
+import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -34,6 +35,7 @@ public final class AbandonedCityFabric implements ModInitializer {
     public static final String MOD_ID = "abandonedcity";
 
     private static final List<Item> CREATIVE_ITEMS = new ArrayList<>();
+    private static final List<Item> BLOCK_ITEMS = new ArrayList<>();
     private static final Map<String, Item> MOD_ITEMS = new HashMap<>();
 
     @Override
@@ -61,6 +63,16 @@ public final class AbandonedCityFabric implements ModInitializer {
         registerBlock("road_marking", 0.5F, 1.0F);
         registerBlock("barricade", 2.5F, 5.0F);
         registerBlock("supply_crate", 2.0F, 4.0F);
+
+        // Always expose placeable blocks in the vanilla Building Blocks tab.
+        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.BUILDING_BLOCKS)
+                .register(entries -> BLOCK_ITEMS.forEach(entries::accept));
+
+        // Keep survival items easy to find in the vanilla Ingredients tab.
+        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.INGREDIENTS)
+                .register(entries -> CREATIVE_ITEMS.stream()
+                        .filter(item -> !BLOCK_ITEMS.contains(item))
+                        .forEach(entries::accept));
 
         ResourceKey<CreativeModeTab> tabKey =
                 ResourceKey.create(Registries.CREATIVE_MODE_TAB, id("main"));
@@ -125,7 +137,6 @@ public final class AbandonedCityFabric implements ModInitializer {
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < depth; z++) {
                 set(level, base.offset(x, 0, z), Blocks.CRACKED_STONE_BRICKS);
-
                 boolean edge = x == 0 || z == 0 || x == width - 1 || z == depth - 1;
                 if (!edge) {
                     continue;
@@ -149,7 +160,6 @@ public final class AbandonedCityFabric implements ModInitializer {
             }
         }
 
-        // Rubble inside makes the buildings look abandoned rather than unfinished.
         set(level, base.offset(1, 1, 1), Blocks.GRAVEL);
         set(level, base.offset(width - 2, 1, depth - 2), Blocks.COBWEB);
     }
@@ -175,8 +185,19 @@ public final class AbandonedCityFabric implements ModInitializer {
         give(player, "field_pistol", 1);
         give(player, "gas_mask", 1);
         give(player, "kevlar_vest", 1);
+
+        // Include placeable construction blocks in the test kit.
+        give(player, "city_brick", 32);
+        give(player, "rusted_metal", 32);
+        give(player, "rubble_concrete", 32);
+        give(player, "dirty_bricks", 32);
+        give(player, "asphalt", 32);
+        give(player, "road_marking", 32);
+        give(player, "barricade", 16);
+        give(player, "supply_crate", 1);
+
         player.sendSystemMessage(Component.literal(
-                "Abandoned City: стартовый набор выдан. Оружие пока является прототипом предметов."));
+                "Abandoned City: стартовый набор и строительные блоки выданы."));
         return 1;
     }
 
@@ -207,6 +228,7 @@ public final class AbandonedCityFabric implements ModInitializer {
         Item blockItem = Registry.register(BuiltInRegistries.ITEM, itemKey,
                 new BlockItem(block, new Item.Properties().setId(itemKey)));
         CREATIVE_ITEMS.add(blockItem);
+        BLOCK_ITEMS.add(blockItem);
         MOD_ITEMS.put(name, blockItem);
         return blockItem;
     }
