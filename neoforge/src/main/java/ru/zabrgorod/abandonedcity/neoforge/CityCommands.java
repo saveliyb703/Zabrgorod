@@ -27,7 +27,7 @@ public final class CityCommands {
 
     private static int spawnCity(ServerPlayer player) {
         ServerLevel level = player.level();
-        BlockPos origin = player.blockPosition().offset(12, -1, 12);
+        BlockPos origin = player.blockPosition().relative(player.getDirection(), 12).below();
 
         for (int x = -13; x <= 16; x++) {
             for (int z = -11; z <= 18; z++) {
@@ -46,7 +46,7 @@ public final class CityCommands {
                 Blocks.MOSSY_STONE_BRICKS, Blocks.CRACKED_STONE_BRICKS);
         buildBuilding(level, origin.offset(6, 0, -9), 8, 9, 5,
                 Blocks.CRACKED_STONE_BRICKS, Blocks.DEEPSLATE_TILES);
-        buildBuilding(level, origin.offset(-3, 0, 8), 9, 7, 3,
+        buildBuilding(level, origin.offset(-11, 0, 8), 9, 7, 3,
                 Blocks.COBBLESTONE, Blocks.DARK_OAK_PLANKS);
 
         buildStreetLamp(level, origin.offset(-2, 0, -2));
