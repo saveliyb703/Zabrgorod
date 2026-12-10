@@ -49,8 +49,11 @@ public final class AbandonedCityFabric implements ModInitializer {
     private static void registerBlock(String name, float hardness, float resistance) {
         Identifier identifier = id(name);
         ResourceKey<Block> blockKey = ResourceKey.create(Registries.BLOCK, identifier);
-        Block block = Registry.register(BuiltInRegistries.BLOCK, blockKey,
-                new Block(BlockBehaviour.Properties.of().strength(hardness, resistance)));
+        BlockBehaviour.Properties properties = BlockBehaviour.Properties.of()
+                .setId(blockKey)
+                .strength(hardness, resistance);
+        Block block = Registry.register(BuiltInRegistries.BLOCK, blockKey, new Block(properties));
+
         ResourceKey<Item> itemKey = ResourceKey.create(Registries.ITEM, identifier);
         Registry.register(BuiltInRegistries.ITEM, itemKey,
                 new BlockItem(block, new Item.Properties().setId(itemKey)));
