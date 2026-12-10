@@ -8,6 +8,7 @@ import java.util.Map;
 import com.mojang.brigadier.CommandDispatcher;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.commands.CommandSourceStack;
@@ -83,6 +84,8 @@ public final class AbandonedCityFabric implements ModInitializer {
                         .displayItems((parameters, output) ->
                                 CREATIVE_ITEMS.forEach(output::accept))
                         .build());
+
+        ServerChunkEvents.CHUNK_GENERATE.register(CityWorldGenerator::generate);
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 registerCommands(dispatcher));
