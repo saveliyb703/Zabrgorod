@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "abandonedcity",
+  "version": "${version}",
+  "name": "Abandoned City",
+  "description": "Постапокалиптический мир, заброшенные города и выживание.",
+  "authors": ["Zabrgorod Team"],
+  "license": "All-Rights-Reserved",
+  "environment": "*",
+  "entrypoints": { "main": ["ru.zabrgorod.abandonedcity.fabric.AbandonedCityFabric"] },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "minecraft": "1.21.11",
+    "java": ">=21",
+    "fabric-api": "*"
+  }
+}
