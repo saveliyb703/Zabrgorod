@@ -9,7 +9,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
+import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -21,7 +21,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.network.chat.Component;
-import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -62,8 +62,15 @@ public final class AbandonedCityFabric implements ModInitializer {
         registerBlock("barricade", 2.5F, 5.0F);
         registerBlock("supply_crate", 2.0F, 4.0F);
 
-        ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.INGREDIENTS)
-                .register(entries -> CREATIVE_ITEMS.forEach(entries::accept));
+        ResourceKey<CreativeModeTab> tabKey =
+                ResourceKey.create(Registries.CREATIVE_MODE_TAB, id("main"));
+        Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, tabKey,
+                FabricItemGroup.builder()
+                        .title(Component.translatable("itemGroup.abandonedcity.main"))
+                        .icon(() -> new ItemStack(MOD_ITEMS.get("scrap")))
+                        .displayItems((parameters, output) ->
+                                CREATIVE_ITEMS.forEach(output::accept))
+                        .build());
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 registerCommands(dispatcher));
