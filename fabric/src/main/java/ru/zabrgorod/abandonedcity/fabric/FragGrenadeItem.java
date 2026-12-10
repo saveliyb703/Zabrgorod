@@ -19,7 +19,7 @@ public final class FragGrenadeItem extends Item {
     @Override
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        if (!level.isClientSide) {
+        if (!level.isClientSide()) {
             Vec3 look = player.getLookAngle();
             PrimedTnt grenade = new PrimedTnt(level, player.getX(),
                     player.getEyeY() - 0.15D, player.getZ(), player);
