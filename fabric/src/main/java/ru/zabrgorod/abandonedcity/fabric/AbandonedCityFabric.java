@@ -28,6 +28,8 @@ import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.equipment.ArmorMaterials;
+import net.minecraft.world.item.equipment.ArmorType;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockBehaviour;
@@ -50,11 +52,13 @@ public final class AbandonedCityFabric implements ModInitializer {
         registerItem("rifle_ammo", new Item.Properties());
         registerItem("shotgun_shell", new Item.Properties());
         registerItem("rifle_magazine", new Item.Properties().stacksTo(1));
-        registerItem("field_pistol", new Item.Properties().stacksTo(1).durability(420));
-        registerItem("city_rifle", new Item.Properties().stacksTo(1).durability(900));
-        registerItem("combat_shotgun", new Item.Properties().stacksTo(1).durability(600));
+        registerFirearm("field_pistol", MOD_ITEMS.get("pistol_ammo"), 12, 6.0F, 35.0D, 8, 0.07F, 1, 0.002F);
+        registerFirearm("city_rifle", MOD_ITEMS.get("rifle_ammo"), 30, 9.0F, 70.0D, 3, 0.11F, 1, 0.004F);
+        registerFirearm("combat_shotgun", MOD_ITEMS.get("shotgun_shell"), 8, 12.5F, 18.0D, 18, 0.18F, 5, 0.075F);
+        registerCustomItem("frag_grenade", new FragGrenadeItem(new Item.Properties().setId(itemKey("frag_grenade"))));
         registerItem("gas_mask", new Item.Properties().stacksTo(1).durability(240));
-        registerItem("kevlar_vest", new Item.Properties().stacksTo(1).durability(500));
+        registerCustomItem("kevlar_vest", new Item(new Item.Properties().setId(itemKey("kevlar_vest"))
+                .humanoidArmor(ArmorMaterials.IRON, ArmorType.CHESTPLATE).durability(500)));
 
         registerBlock("city_brick", 2.0F, 6.0F);
         registerBlock("rusted_metal", 3.0F, 8.0F);
@@ -187,6 +191,9 @@ public final class AbandonedCityFabric implements ModInitializer {
         give(player, "rifle_ammo", 32);
         give(player, "shotgun_shell", 16);
         give(player, "field_pistol", 1);
+        give(player, "city_rifle", 1);
+        give(player, "combat_shotgun", 1);
+        give(player, "frag_grenade", 3);
         give(player, "gas_mask", 1);
         give(player, "kevlar_vest", 1);
 
@@ -210,6 +217,24 @@ public final class AbandonedCityFabric implements ModInitializer {
         if (item != null) {
             player.getInventory().add(new ItemStack(item, count));
         }
+    }
+
+    private static ResourceKey<Item> itemKey(String name) {
+        return ResourceKey.create(Registries.ITEM, id(name));
+    }
+
+    private static Item registerFirearm(String name, Item ammunition, int magazine, float damage,
+                                        double range, int cooldown, float recoil, int pellets, float spread) {
+        Item item = new FirearmItem(new Item.Properties().setId(itemKey(name)), ammunition,
+                magazine, damage, range, cooldown, recoil, pellets, spread);
+        return registerCustomItem(name, item);
+    }
+
+    private static Item registerCustomItem(String name, Item item) {
+        Registry.register(BuiltInRegistries.ITEM, itemKey(name), item);
+        CREATIVE_ITEMS.add(item);
+        MOD_ITEMS.put(name, item);
+        return item;
     }
 
     private static Item registerItem(String name, Item.Properties properties) {
