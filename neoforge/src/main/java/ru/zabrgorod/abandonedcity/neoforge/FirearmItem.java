@@ -5,6 +5,8 @@ import java.util.Optional;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.LivingEntity;
@@ -65,6 +67,8 @@ public final class FirearmItem extends Item {
                         (player.getRandom().nextDouble() - 0.5D) * spread).normalize();
                 hitScan(serverLevel, player, shot, damage / pellets);
             }
+            level.playSound(null, player.blockPosition(), SoundEvents.CROSSBOW_SHOOT,
+                    SoundSource.PLAYERS, 0.85F, 0.82F + player.getRandom().nextFloat() * 0.22F);
             weapon.setDamageValue(Math.min(magazineSize, weapon.getDamageValue() + 1));
             player.getCooldowns().addCooldown(this, cooldown);
             player.setDeltaMovement(player.getDeltaMovement().subtract(look.scale(recoil)));
