@@ -48,7 +48,7 @@ public final class FirearmItem extends Item {
         ItemStack weapon = player.getItemInHand(hand);
         if (player.isShiftKeyDown()) {
             if (!level.isClientSide() && reload(player, weapon)) {
-                player.getCooldowns().addCooldown(this, 8);
+                player.getCooldowns().addCooldown(weapon, 8);
             }
             return InteractionResult.SUCCESS;
         }
@@ -70,7 +70,7 @@ public final class FirearmItem extends Item {
             level.playSound(null, player.blockPosition(), SoundEvents.CROSSBOW_SHOOT,
                     SoundSource.PLAYERS, 0.85F, 0.82F + player.getRandom().nextFloat() * 0.22F);
             weapon.setDamageValue(Math.min(magazineSize, weapon.getDamageValue() + 1));
-            player.getCooldowns().addCooldown(this, cooldown);
+            player.getCooldowns().addCooldown(weapon, cooldown);
             player.setDeltaMovement(player.getDeltaMovement().subtract(look.scale(recoil)));
             player.setXRot(player.getXRot() - (pellets > 1 ? 2.4F : 1.1F));
             serverLevel.sendParticles(ParticleTypes.SMOKE, player.getX() + look.x * 0.7,
@@ -87,7 +87,8 @@ public final class FirearmItem extends Item {
         }
         int needed = weapon.getDamageValue();
         int available = 0;
-        for (ItemStack stack : player.getInventory().items) {
+        for (int slot = 0; slot < player.getInventory().getContainerSize(); slot++) {
+            ItemStack stack = player.getInventory().getItem(slot);
             if (stack.is(ammunition)) available += stack.getCount();
         }
         if (available < needed) {
@@ -95,8 +96,9 @@ public final class FirearmItem extends Item {
             return false;
         }
         int remaining = needed;
-        for (ItemStack stack : player.getInventory().items) {
-            if (stack.is(ammunition) && remaining > 0) {
+        for (int slot = 0; slot < player.getInventory().getContainerSize() && remaining > 0; slot++) {
+            ItemStack stack = player.getInventory().getItem(slot);
+            if (stack.is(ammunition)) {
                 int taken = Math.min(stack.getCount(), remaining);
                 stack.shrink(taken);
                 remaining -= taken;
