@@ -85,7 +85,8 @@ public final class AbandonedCityFabric implements ModInitializer {
                                 CREATIVE_ITEMS.forEach(output::accept))
                         .build());
 
-        ServerChunkEvents.CHUNK_GENERATE.register(CityWorldGenerator::generate);
+        ServerChunkEvents.CHUNK_GENERATE.register((level, chunk) ->
+                CityWorldGenerator.generate(level, chunk.getPos()));
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 registerCommands(dispatcher));
