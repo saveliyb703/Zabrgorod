@@ -7,10 +7,10 @@
   "item.abandonedcity.shotgun_shell": "Патроны для дробовика",
   "item.abandonedcity.rifle_magazine": "Магазин винтовки",
   "item.abandonedcity.field_pistol": "Служебный пистолет",
-  "item.abandonedcity.city_rifle": "Городская винтовка",
+  "item.abandonedcity.city_rifle": "Штурмовая винтовка",
   "item.abandonedcity.combat_shotgun": "Боевой дробовик",
   "item.abandonedcity.gas_mask": "Противогаз",
-  "item.abandonedcity.kevlar_vest": "Кевларовый жилет",
+  "item.abandonedcity.kevlar_vest": "Кевларовый бронежилет",
   "block.abandonedcity.city_brick": "Городской кирпич",
   "block.abandonedcity.rusted_metal": "Ржавый металл",
   "block.abandonedcity.rubble_concrete": "Битый бетон",
@@ -19,5 +19,6 @@
   "block.abandonedcity.road_marking": "Дорожная разметка",
   "block.abandonedcity.barricade": "Баррикада",
   "block.abandonedcity.supply_crate": "Ящик припасов",
-  "itemGroup.abandonedcity.main": "Abandoned City"
+  "itemGroup.abandonedcity.main": "Abandoned City",
+  "item.abandonedcity.frag_grenade": "Осколочная граната"
 }
