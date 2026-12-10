@@ -1,6 +1,23 @@
 {
   "item.abandonedcity.scrap": "Металлолом",
   "item.abandonedcity.canned_food": "Консервы",
-  "item.abandonedcity.expired_canned_food": "Консервы (просрочена)",
-  "block.abandonedcity.city_brick": "Городской кирпич"
+  "item.abandonedcity.expired_canned_food": "Просроченные консервы",
+  "item.abandonedcity.pistol_ammo": "Пистолетные патроны",
+  "item.abandonedcity.rifle_ammo": "Винтовочные патроны",
+  "item.abandonedcity.shotgun_shell": "Патроны для дробовика",
+  "item.abandonedcity.rifle_magazine": "Магазин винтовки",
+  "item.abandonedcity.field_pistol": "Служебный пистолет",
+  "item.abandonedcity.city_rifle": "Городская винтовка",
+  "item.abandonedcity.combat_shotgun": "Боевой дробовик",
+  "item.abandonedcity.gas_mask": "Противогаз",
+  "item.abandonedcity.kevlar_vest": "Кевларовый жилет",
+  "block.abandonedcity.city_brick": "Городской кирпич",
+  "block.abandonedcity.rusted_metal": "Ржавый металл",
+  "block.abandonedcity.rubble_concrete": "Битый бетон",
+  "block.abandonedcity.dirty_bricks": "Грязный кирпич",
+  "block.abandonedcity.asphalt": "Асфальт",
+  "block.abandonedcity.road_marking": "Дорожная разметка",
+  "block.abandonedcity.barricade": "Баррикада",
+  "block.abandonedcity.supply_crate": "Ящик припасов",
+  "itemGroup.abandonedcity.main": "Abandoned City"
 }
