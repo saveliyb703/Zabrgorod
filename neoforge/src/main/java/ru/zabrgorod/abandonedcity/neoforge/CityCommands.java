@@ -107,10 +107,13 @@ public final class CityCommands {
         give(player, ModItems.RIFLE_AMMO.get(), 32);
         give(player, ModItems.SHOTGUN_SHELL.get(), 16);
         give(player, ModItems.FIELD_PISTOL.get(), 1);
+        give(player, ModItems.CITY_RIFLE.get(), 1);
+        give(player, ModItems.COMBAT_SHOTGUN.get(), 1);
+        give(player, ModItems.FRAG_GRENADE.get(), 3);
         give(player, ModItems.GAS_MASK.get(), 1);
         give(player, ModItems.KEVLAR_VEST.get(), 1);
         player.sendSystemMessage(Component.literal(
-                "Abandoned City: стартовый набор выдан. Оружие пока является прототипом предметов."));
+                "Abandoned City: выдан полный боевой набор. Shift + ПКМ — перезарядка оружия."));
         return 1;
     }
 
