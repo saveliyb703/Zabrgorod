@@ -56,6 +56,7 @@ public final class UpdateChecker {
         }
         lastCheckNanos = now;
         checked = false;
+        available = null;
         lastCheckMessage = "Проверяем наличие обновлений...";
         LOGGER.info("Checking for updates ({})", reason);
         WORKER.submit(() -> {
