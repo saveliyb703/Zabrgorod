@@ -326,16 +326,13 @@ public final class CityWorldGenerator {
         int z0 = chunkPos.getMinBlockZ() + 3;
         int minY = Integer.MAX_VALUE;
         int maxY = Integer.MIN_VALUE;
-        int sumY = 0;
         for (int x = 0; x < 10; x++) {
             for (int z = 0; z < 10; z++) {
                 int surfaceY = surface(level, x0 + x, z0 + z);
                 minY = Math.min(minY, surfaceY);
                 maxY = Math.max(maxY, surfaceY);
-                sumY += surfaceY;
             }
         }
-        if (maxY - minY > 5) return;
         int y = minY;
 
         for (int x = 0; x < 10; x++) {
