@@ -1,6 +1,9 @@
 package ru.zabrgorod.abandonedcity.fabric;
 
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -25,12 +28,33 @@ import net.minecraft.world.level.levelgen.Heightmap;
  * first generated; saved chunks are never rebuilt when the player returns.
  */
 public final class CityWorldGenerator {
+    private record PendingGeneration(ServerLevel level, LevelChunk chunk) {}
+    private static final Queue<PendingGeneration> PENDING = new ConcurrentLinkedQueue<>();
     private static final int REGION_CHUNKS = 16;
     private static final int CITY_RADIUS = 1;
 
     private CityWorldGenerator() {}
 
+    /** Queue generated chunks so city construction never runs inside world-spawn selection. */
     public static void generate(ServerLevel level, LevelChunk chunk) {
+        if (level.dimension() == Level.OVERWORLD) {
+            PENDING.add(new PendingGeneration(level, chunk));
+        }
+    }
+
+    /** Build at most one city chunk per server tick to spread block edits over time. */
+    public static void processPending(MinecraftServer server) {
+        PendingGeneration pending = PENDING.peek();
+        if (pending == null) return;
+        if (pending.level().getServer() != server) {
+            PENDING.poll();
+            return;
+        }
+        PENDING.poll();
+        generateNow(pending.level(), pending.chunk());
+    }
+
+    private static void generateNow(ServerLevel level, LevelChunk chunk) {
         if (level.dimension() != Level.OVERWORLD) return;
         ChunkPos chunkPos = chunk.getPos();
         generateSpawnShelter(level, chunk);
