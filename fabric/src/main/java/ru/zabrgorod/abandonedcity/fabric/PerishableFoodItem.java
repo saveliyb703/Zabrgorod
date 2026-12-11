@@ -15,7 +15,7 @@ import net.minecraft.world.item.component.CustomData;
 public final class PerishableFoodItem extends Item {
     private static final String PACKED_AT = "abandonedcity:packed_at";
     private static final String EXPIRED = "abandonedcity:expired";
-    private static final long SHELF_LIFE_TICKS = 7L * 24L * 60L * 60L * 20L;
+    private static final long SHELF_LIFE_TICKS = 7L * 24_000L;
     private final FoodProperties expiredFood;
 
     public PerishableFoodItem(Properties properties, FoodProperties expiredFood) {
