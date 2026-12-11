@@ -10,6 +10,7 @@ import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -91,6 +92,9 @@ public final class CityWorldGenerator {
         if (Math.abs(chunkPos.x - centerX) > CITY_RADIUS
                 || Math.abs(chunkPos.z - centerZ) > CITY_RADIUS) return;
 
+        // Clear tree canopies and trunks before sampling the city plot.
+        clearTrees(level, chunk, chunk.getMinBuildHeight());
+
         int startX = chunkPos.getMinBlockX();
         int startZ = chunkPos.getMinBlockZ();
         int minY = Integer.MAX_VALUE;
@@ -105,7 +109,8 @@ public final class CityWorldGenerator {
             }
         }
         // Avoid carving buildings into steep hillsides or floating them above valleys.
-        // Flatten the shelter to the mean local surface instead of skipping uneven spawn terrain.
+        // Avoid carving broad artificial platforms into steep mountain slopes.
+        if (maxY - minY > 5) return;
         int baseY = Math.round(totalY / 100.0F);
 
         buildRoads(level, chunk, startX, startZ);
@@ -136,10 +141,28 @@ public final class CityWorldGenerator {
         return dx * dx + dz * dz <= (long) radius * radius;
     }
 
+    /** Remove complete tree canopies and trunks from a generated city chunk. */
+    private static void clearTrees(ServerLevel level, LevelChunk chunk, int minY) {
+        int startX = chunk.getPos().getMinBlockX();
+        int startZ = chunk.getPos().getMinBlockZ();
+        for (int x = 0; x < 16; x++) {
+            for (int z = 0; z < 16; z++) {
+                int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
+                for (int y = minY; y < top; y++) {
+                    BlockPos pos = new BlockPos(startX + x, y, startZ + z);
+                    var state = level.getBlockState(pos);
+                    if (state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)) {
+                        level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
+                    }
+                }
+            }
+        }
+    }
+
     private static int surface(LevelChunk chunk, int x, int z) {
         // Read the heightmap from the chunk currently being generated. Calling
         // ServerLevel.getHeight here can recursively request generation of this chunk.
-        return chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x & 15, z & 15) - 1;
+        return chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x & 15, z & 15) - 1;
     }
 
     private static void buildRoads(ServerLevel level, LevelChunk chunk, int startX, int startZ) {
@@ -216,7 +239,7 @@ public final class CityWorldGenerator {
                     } else if (window) {
                         int damage = Math.floorMod(x * 19 + z * 23 + h * 31 + (int) seed, 10);
                         block = damage < 2 ? Blocks.AIR
-                                : damage < 4 ? Blocks.OAK_PLANKS : Blocks.GLASS_PANE;
+                                : damage < 4 ? modBlock("dirty_bricks") : Blocks.GLASS_PANE;
                     } else if (corner || localHeight == 3) {
                         block = concrete;
                     } else {
@@ -235,7 +258,7 @@ public final class CityWorldGenerator {
                     int damage = Math.floorMod(x * 5 + z * 11 + story * 17 + (int) seed, 11);
                     if (damage > 1) {
                         set(level, x0 + x, floorY, z0 + z,
-                                damage == 2 ? Blocks.OAK_PLANKS : floor);
+                                damage == 2 ? modBlock("dirty_bricks") : floor);
                     }
                 }
             }
@@ -453,6 +476,7 @@ public final class CityWorldGenerator {
 
         int x0 = chunkPos.getMinBlockX() + 3;
         int z0 = chunkPos.getMinBlockZ() + 3;
+        clearTrees(level, chunk, chunk.getMinBuildHeight());
         int minY = Integer.MAX_VALUE;
         int maxY = Integer.MIN_VALUE;
         for (int x = 0; x < 10; x++) {
@@ -462,7 +486,8 @@ public final class CityWorldGenerator {
                 maxY = Math.max(maxY, surfaceY);
             }
         }
-        int y = minY;
+        if (maxY - minY > 4) return;
+        int y = Math.round((minY + maxY) / 2.0F);
 
         for (int x = 0; x < 10; x++) {
             for (int z = 0; z < 10; z++) {
