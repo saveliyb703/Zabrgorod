@@ -38,7 +38,7 @@ public final class CityWorldGenerator {
     private record PendingGeneration(ServerLevel level, LevelChunk chunk) {}
     private static final Queue<PendingGeneration> PENDING = new ConcurrentLinkedQueue<>();
     private static final Map<ServerLevel, PreGenerationState> PRE_GENERATION = new HashMap<>();
-    private static final int REGION_CHUNKS = 16;
+    private static final int REGION_CHUNKS = 8;
     private static final int CITY_RADIUS = 1;
     private static final int PRE_GENERATION_RADIUS = 64;
     private static final int MAX_PRE_GENERATION_IN_FLIGHT = 2;
@@ -160,10 +160,11 @@ public final class CityWorldGenerator {
         int regionZ = Math.floorDiv(chunkPos.z, REGION_CHUNKS);
         long regionHash = mix(level.getSeed() ^ (long) regionX * 341873128712L
                 ^ (long) regionZ * 132897987541L);
-        if (Math.floorMod(regionHash, 4) != 0 && !spawnDistrictChunk) return;
 
-        int centerX = regionX * REGION_CHUNKS + 5 + (int) Math.floorMod(regionHash >>> 8, 6);
-        int centerZ = regionZ * REGION_CHUNKS + 5 + (int) Math.floorMod(regionHash >>> 16, 6);
+        // Every 8x8-chunk region gets its own district. This pattern continues
+        // across the entire Overworld; the pre-generation radius is not a world limit.
+        int centerX = regionX * REGION_CHUNKS + 2 + (int) Math.floorMod(regionHash >>> 8, 3);
+        int centerZ = regionZ * REGION_CHUNKS + 2 + (int) Math.floorMod(regionHash >>> 16, 3);
         if (spawnDistrictChunk) {
             centerX = spawnCityCenterX;
             centerZ = spawnCityCenterZ;
@@ -171,33 +172,38 @@ public final class CityWorldGenerator {
         if (Math.abs(chunkPos.x - centerX) > CITY_RADIUS
                 || Math.abs(chunkPos.z - centerZ) > CITY_RADIUS) return;
 
-        // Clear tree canopies and trunks before sampling the city plot.
-        clearTrees(level, chunk, 0, 0, 16, 16);
-
         int startX = chunkPos.getMinBlockX();
         int startZ = chunkPos.getMinBlockZ();
+        long tileHash = mix(regionHash ^ (long) chunkPos.x * 73428767L
+                ^ (long) chunkPos.z * 912931L);
+        int width = 8 + (int) Math.floorMod(tileHash, 3);
+        int depth = 8 + (int) Math.floorMod(tileHash >>> 5, 3);
+
+        // Validate the exact building footprint before clearing trees or placing
+        // anything. Every column must have three solid, dry support blocks.
         int minY = Integer.MAX_VALUE;
         int maxY = Integer.MIN_VALUE;
         int totalY = 0;
-        for (int x = 4; x <= 13; x++) {
-            for (int z = 4; z <= 13; z++) {
-                int y = surface(chunk, startX + x, startZ + z);
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < depth; z++) {
+                int worldX = startX + 5 + x;
+                int worldZ = startZ + 5 + z;
+                int y = surface(chunk, worldX, worldZ);
+                if (!hasStableGround(level, worldX, y, worldZ)) return;
                 minY = Math.min(minY, y);
                 maxY = Math.max(maxY, y);
                 totalY += y;
             }
         }
-        // Avoid carving buildings into steep hillsides or floating them above valleys.
-        // Avoid carving broad artificial platforms into steep mountain slopes.
-        if (maxY - minY > 5) return;
-        int baseY = Math.round(totalY / 100.0F);
 
+        // Skip steep or unsupported plots rather than creating floating buildings.
+        if (maxY - minY > 4) return;
+        int baseY = Math.round(totalY / (float) (width * depth));
+
+        // Trees are cleared only after the plot has passed the terrain checks.
+        clearTrees(level, chunk, 0, 0, 16, 16);
         buildRoads(level, chunk, startX, startZ);
 
-        long tileHash = mix(regionHash ^ (long) chunkPos.x * 73428767L
-                ^ (long) chunkPos.z * 912931L);
-        int width = 8 + (int) Math.floorMod(tileHash, 3);
-        int depth = 8 + (int) Math.floorMod(tileHash >>> 5, 3);
         int style = (int) Math.floorMod(tileHash >>> 9, 4);
         int floors = style == 0 ? 3 : style == 2 ? 2 : 1 + (int) Math.floorMod(tileHash >>> 12, 2);
         int height = floors * 3;
@@ -246,6 +252,22 @@ public final class CityWorldGenerator {
         return chunk.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x & 15, z & 15) - 1;
     }
 
+    /**
+     * A build site must be supported by solid, dry terrain, not a floating block,
+     * tree trunk, leaf canopy, or water surface.
+     */
+    private static boolean hasStableGround(ServerLevel level, int x, int surfaceY, int z) {
+        for (int depth = 0; depth < 3; depth++) {
+            BlockPos pos = new BlockPos(x, surfaceY - depth, z);
+            var state = level.getBlockState(pos);
+            if (!state.blocksMotion() || !state.getFluidState().isEmpty()
+                    || state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     private static void buildRoads(ServerLevel level, LevelChunk chunk, int startX, int startZ) {
         for (int i = 0; i < 16; i++) {
             for (int lane = 0; lane < 4; lane++) {
@@ -266,6 +288,7 @@ public final class CityWorldGenerator {
 
     private static void putSurface(ServerLevel level, LevelChunk chunk, int x, int z, Block block) {
         int y = surface(chunk, x, z);
+        if (!hasStableGround(level, x, y, z)) return;
         level.setBlock(new BlockPos(x, y, z), block.defaultBlockState(), 2);
     }
 
@@ -557,23 +580,33 @@ public final class CityWorldGenerator {
 
         int x0 = chunkPos.getMinBlockX() + 3;
         int z0 = chunkPos.getMinBlockZ() + 3;
-        clearTrees(level, chunk, x0 - chunkPos.getMinBlockX(), z0 - chunkPos.getMinBlockZ(), 10, 10);
         int minY = Integer.MAX_VALUE;
         int maxY = Integer.MIN_VALUE;
+        int[][] terrainY = new int[10][10];
         for (int x = 0; x < 10; x++) {
             for (int z = 0; z < 10; z++) {
-                int surfaceY = surface(chunk, x0 + x, z0 + z);
+                int worldX = x0 + x;
+                int worldZ = z0 + z;
+                int surfaceY = surface(chunk, worldX, worldZ);
+                if (!hasStableGround(level, worldX, surfaceY, worldZ)) return;
+                terrainY[x][z] = surfaceY;
                 minY = Math.min(minY, surfaceY);
                 maxY = Math.max(maxY, surfaceY);
             }
         }
         if (maxY - minY > 4) return;
+
+        clearTrees(level, chunk, x0 - chunkPos.getMinBlockX(), z0 - chunkPos.getMinBlockZ(), 10, 10);
         int y = Math.round((minY + maxY) / 2.0F);
 
         for (int x = 0; x < 10; x++) {
             for (int z = 0; z < 10; z++) {
                 for (int clearY = y + 1; clearY <= maxY + 6; clearY++) {
                     set(level, x0 + x, clearY, z0 + z, Blocks.AIR);
+                }
+                // Extend the shelter foundation down to actual terrain on lower columns.
+                for (int supportY = terrainY[x][z] + 1; supportY < y; supportY++) {
+                    set(level, x0 + x, supportY, z0 + z, modBlock("rubble_concrete"));
                 }
                 set(level, x0 + x, y, z0 + z, modBlock("rubble_concrete"));
                 boolean edge = x == 0 || z == 0 || x == 9 || z == 9;
