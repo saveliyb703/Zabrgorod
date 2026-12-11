@@ -69,7 +69,7 @@ public final class UpdateScreen extends Screen {
                     center, this.height / 2 - 8, 0xFFFFFF);
         } else if (status != null) {
             graphics.drawCenteredString(this.font, status, center, this.height / 2 - 18, 0xFFFFFF);
-            if (!waitingForCheck) {
+            if (status.startsWith("Файл проверен и скачан.")) {
                 graphics.drawCenteredString(this.font, "Новая версия вступит в силу после перезапуска Minecraft.",
                         center, this.height / 2 + 2, 0xAAAAAA);
             }
