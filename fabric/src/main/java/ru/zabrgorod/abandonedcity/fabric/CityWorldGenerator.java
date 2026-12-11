@@ -247,7 +247,7 @@ public final class CityWorldGenerator {
         int y = surface(chunk, x, z);
         // Ignore tree trunks when checking the terrain itself. Leaves are already
         // excluded by the heightmap, but logs can otherwise look like a build site.
-        while (y > level.getMinBuildHeight()) {
+        while (y > -64) {
             var state = level.getBlockState(new BlockPos(x, y, z));
             if (!state.is(BlockTags.LOGS) && !state.is(BlockTags.LEAVES)) break;
             y--;
