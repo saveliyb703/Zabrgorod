@@ -33,16 +33,15 @@ public final class CityWorldGenerator {
         if (level.dimension() != Level.OVERWORLD) return;
         generateSpawnShelter(level, chunkPos);
 
-        // Generate modded city structures only inside a circular 64-chunk radius
-        // of an online player. Vanilla terrain/chunk loading remains untouched.
-        boolean withinPlayerRange = false;
-        for (var player : level.players()) {
-            ChunkPos playerChunk = player.chunkPosition();
-            long dx = (long) chunkPos.x - playerChunk.x;
-            long dz = (long) chunkPos.z - playerChunk.z;
-            if (dx * dx + dz * dz <= 64L * 64L) {
-                withinPlayerRange = true;
-                break;
+        // Generate around world spawn before players exist, and near players as they explore.
+        ChunkPos spawnChunk = new ChunkPos(level.getRespawnData().pos());
+        boolean withinPlayerRange = inRadius(chunkPos, spawnChunk, 64);
+        if (!withinPlayerRange) {
+            for (var player : level.players()) {
+                if (inRadius(chunkPos, player.chunkPosition(), 64)) {
+                    withinPlayerRange = true;
+                    break;
+                }
             }
         }
         if (!withinPlayerRange) return;
@@ -55,8 +54,7 @@ public final class CityWorldGenerator {
 
         int centerX = regionX * REGION_CHUNKS + 5 + (int) Math.floorMod(regionHash >>> 8, 6);
         int centerZ = regionZ * REGION_CHUNKS + 5 + (int) Math.floorMod(regionHash >>> 16, 6);
-        if (Math.abs(chunkPos.x - centerX) > CITY_RADIUS
-                || Math.abs(chunkPos.z - centerZ) > CITY_RADIUS) return;
+        if (chunkPos.x != centerX || chunkPos.z != centerZ) return;
 
         int startX = chunkPos.getMinBlockX();
         int startZ = chunkPos.getMinBlockZ();
@@ -72,7 +70,7 @@ public final class CityWorldGenerator {
             }
         }
         // Avoid carving buildings into steep hillsides or floating them above valleys.
-        if (maxY - minY > 3) return;
+        // Flatten the shelter to the mean local surface instead of skipping uneven spawn terrain.
         int baseY = Math.round(totalY / 100.0F);
 
         buildRoads(level, startX, startZ);
@@ -85,15 +83,34 @@ public final class CityWorldGenerator {
         int floors = style == 0 ? 3 : style == 2 ? 2 : 1 + (int) Math.floorMod(tileHash >>> 12, 2);
         int height = floors * 3;
         Block wall = switch ((int) Math.floorMod(tileHash >>> 15, 4)) {
-            case 0 -> Blocks.CRACKED_STONE_BRICKS;
-            case 1 -> Blocks.MOSSY_STONE_BRICKS;
-            case 2 -> Blocks.COBBLED_DEEPSLATE;
-            default -> Blocks.BRICKS;
+            case 0 -> modBlock("dirty_bricks");
+            case 1 -> modBlock("city_brick");
+            case 2 -> modBlock("rubble_concrete");
+            default -> modBlock("rusted_metal");
         };
 
-        buildRuin(level, startX + 5, baseY, startZ + 5,
+        buildRuin(level, startX + 3, baseY, startZ + 3,
                 width, depth, height, wall, style, tileHash);
         addStreetDetails(level, startX, startZ, baseY, tileHash);
+    }
+
+    private static Block modBlock(String name) {
+        return switch (name) {
+            case "city_brick" -> ModBlocks.CITY_BRICK.get();
+            case "rusted_metal" -> ModBlocks.RUSTED_METAL.get();
+            case "rubble_concrete" -> ModBlocks.RUBBLE_CONCRETE.get();
+            case "dirty_bricks" -> ModBlocks.DIRTY_BRICKS.get();
+            case "asphalt" -> ModBlocks.ASPHALT.get();
+            case "road_marking" -> ModBlocks.ROAD_MARKING.get();
+            case "barricade" -> ModBlocks.BARRICADE.get();
+            case "supply_crate" -> ModBlocks.SUPPLY_CRATE.get();
+            default -> Blocks.AIR;
+        };
+    }
+
+    private static boolean inRadius(ChunkPos a, ChunkPos b, int radius) {
+        long dx = (long) a.x - b.x, dz = (long) a.z - b.z;
+        return dx * dx + dz * dz <= (long) radius * radius;
     }
 
     private static int surface(ServerLevel level, int x, int z) {
@@ -103,17 +120,17 @@ public final class CityWorldGenerator {
     private static void buildRoads(ServerLevel level, int startX, int startZ) {
         for (int i = 0; i < 16; i++) {
             for (int lane = 0; lane < 4; lane++) {
-                Block road = lane == 0 || lane == 3 ? Blocks.ANDESITE : Blocks.GRAY_CONCRETE;
+                Block road = lane == 0 || lane == 3 ? modBlock("rubble_concrete") : modBlock("asphalt");
                 putSurface(level, startX + i, startZ + lane, road);
                 putSurface(level, startX + lane, startZ + i, road);
             }
             // Faded, broken yellow lane markings.
             if (Math.floorMod(i, 8) < 3) {
-                putSurface(level, startX + i, startZ + 1, Blocks.YELLOW_CONCRETE);
+                putSurface(level, startX + i, startZ + 1, modBlock("road_marking"));
                 putSurface(level, startX + 1, startZ + i, Blocks.YELLOW_CONCRETE);
             }
             // Raised, cracked-looking sidewalks around the block.
-            putSurface(level, startX + i, startZ + 4, Blocks.STONE_BRICK_SLAB);
+            putSurface(level, startX + i, startZ + 4, modBlock("rubble_concrete"));
             putSurface(level, startX + 4, startZ + i, Blocks.STONE_BRICK_SLAB);
         }
     }
@@ -126,8 +143,8 @@ public final class CityWorldGenerator {
     private static void buildRuin(ServerLevel level, int x0, int y, int z0,
                                   int width, int depth, int height, Block wall,
                                   int style, long seed) {
-        Block floor = style == 2 ? Blocks.ANDESITE : Blocks.CRACKED_STONE_BRICKS;
-        Block roof = style == 2 ? Blocks.DEEPSLATE_TILES : Blocks.STONE_BRICKS;
+        Block floor = modBlock("rubble_concrete");
+        Block roof = modBlock("city_brick");
 
         // Broken foundation and interior floors.
         for (int x = 0; x < width; x++) {
@@ -198,15 +215,15 @@ public final class CityWorldGenerator {
             for (int z = -1; z <= depth; z++) {
                 if (x >= 0 && x < width && z >= 0 && z < depth) continue;
                 int roll = Math.floorMod(x * 37 + z * 53 + (int) seed, 13);
-                if (roll == 0) set(level, x0 + x, y, z0 + z, Blocks.COBBLESTONE);
-                else if (roll == 1) set(level, x0 + x, y, z0 + z, Blocks.MOSS_BLOCK);
-                else if (roll == 2) set(level, x0 + x, y, z0 + z, Blocks.COARSE_DIRT);
+                if (roll == 0) set(level, x0 + x, y, z0 + z, modBlock("rubble_concrete"));
+                else if (roll == 1) set(level, x0 + x, y, z0 + z, modBlock("dirty_bricks"));
+                else if (roll == 2) set(level, x0 + x, y, z0 + z, modBlock("rusted_metal"));
             }
         }
 
         // Interior traces: cobwebs, rubble and a few surviving timber supports.
-        set(level, x0 + 1, y + 1, z0 + 1, Blocks.COBWEB);
-        set(level, x0 + width - 2, y + 1, z0 + depth - 2, Blocks.GRAVEL);
+        set(level, x0 + 1, y + 1, z0 + 1, modBlock("barricade"));
+        set(level, x0 + width - 2, y + 1, z0 + depth - 2, modBlock("supply_crate"));
         if (height >= 6) {
             set(level, x0 + 2, y + 4, z0 + 2, Blocks.OAK_LOG);
             set(level, x0 + 2, y + 5, z0 + 2, Blocks.OAK_LOG);
@@ -322,18 +339,18 @@ public final class CityWorldGenerator {
 
         for (int x = 0; x < 10; x++) {
             for (int z = 0; z < 10; z++) {
-                set(level, x0 + x, y, z0 + z, Blocks.POLISHED_DEEPSLATE);
+                set(level, x0 + x, y, z0 + z, modBlock("rubble_concrete"));
                 boolean edge = x == 0 || z == 0 || x == 9 || z == 9;
                 for (int h = 1; h <= 3; h++) {
                     boolean doorway = z == 0 && x >= 4 && x <= 5 && h <= 2;
                     set(level, x0 + x, y + h, z0 + z,
-                            edge && !doorway ? Blocks.DEEPSLATE_BRICKS : Blocks.AIR);
+                            edge && !doorway ? modBlock("city_brick") : Blocks.AIR);
                 }
-                set(level, x0 + x, y + 4, z0 + z, Blocks.DEEPSLATE_TILES);
+                set(level, x0 + x, y + 4, z0 + z, modBlock("rusted_metal"));
             }
         }
-        set(level, x0 + 2, y + 1, z0 + 2, Blocks.LANTERN);
-        set(level, x0 + 7, y + 1, z0 + 2, Blocks.LANTERN);
+        set(level, x0 + 2, y + 1, z0 + 2, modBlock("supply_crate"));
+        set(level, x0 + 7, y + 1, z0 + 2, modBlock("barricade"));
 
         BlockPos chestPos = new BlockPos(x0 + 2, y + 1, z0 + 6);
         level.setBlock(chestPos, Blocks.CHEST.defaultBlockState(), 3);
