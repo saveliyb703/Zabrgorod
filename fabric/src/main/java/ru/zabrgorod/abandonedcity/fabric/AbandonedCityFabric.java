@@ -21,6 +21,11 @@ import net.minecraft.resources.Identifier;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.npc.WanderingTrader;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.CreativeModeTab;
 import net.minecraft.world.item.CreativeModeTabs;
@@ -101,7 +106,9 @@ public final class AbandonedCityFabric implements ModInitializer {
                 .then(Commands.literal("city").executes(context ->
                         spawnCity(context.getSource().getPlayerOrException())))
                 .then(Commands.literal("kit").executes(context ->
-                        giveStarterKit(context.getSource().getPlayerOrException()))));
+                        giveStarterKit(context.getSource().getPlayerOrException())))
+                .then(Commands.literal("base").executes(context ->
+                        buildBase(context.getSource().getPlayerOrException()))));
     }
 
     private static int spawnCity(ServerPlayer player) {
@@ -140,6 +147,43 @@ public final class AbandonedCityFabric implements ModInitializer {
         return 1;
     }
 
+    private static int buildBase(ServerPlayer player) {
+        ServerLevel level = player.level();
+        BlockPos base = player.blockPosition().relative(player.getDirection(), 5).below();
+        for (int x = -5; x <= 5; x++) {
+            for (int z = -5; z <= 5; z++) {
+                set(level, base.offset(x, 0, z), Blocks.POLISHED_DEEPSLATE);
+                boolean edge = Math.abs(x) == 5 || Math.abs(z) == 5;
+                if (edge) {
+                    for (int y = 1; y <= 3; y++) {
+                        boolean doorway = z == -5 && x == 0 && y <= 2;
+                        set(level, base.offset(x, y, z), doorway ? Blocks.AIR : Blocks.DEEPSLATE_BRICKS);
+                    }
+                } else if ((x != 0 || z != 0) && (x + z) % 3 != 0) {
+                    set(level, base.offset(x, 4, z), Blocks.DEEPSLATE_TILES);
+                }
+            }
+        }
+        BlockPos chestPos = base.offset(2, 1, 2);
+        set(level, chestPos, Blocks.CHEST);
+        if (level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
+            chest.setItem(0, new ItemStack(Items.DIAMOND, 3));
+            chest.setItem(1, new ItemStack(Items.IRON_INGOT, 12));
+            chest.setItem(2, new ItemStack(Items.GOLDEN_APPLE, 2));
+            chest.setItem(3, new ItemStack(Items.EMERALD, 8));
+        }
+        WanderingTrader trader = EntityType.WANDERING_TRADER.create(level, EntitySpawnReason.COMMAND);
+        if (trader != null) {
+            trader.setPos(base.getX() + 0.5D, base.getY() + 1.0D, base.getZ() + 0.5D);
+            trader.setCustomName(Component.literal("Торговец убежища"));
+            trader.setCustomNameVisible(true);
+            trader.setPersistenceRequired();
+            trader.updateTrades();
+            level.addFreshEntity(trader);
+        }
+        player.sendSystemMessage(Component.literal("Убежище построено: внутри сундук с припасами, рядом торговец."));
+        return 1;
+    }
     private static void buildBuilding(ServerLevel level, BlockPos base, int width, int depth,
                                       int wallHeight, Block wall, Block roof) {
         for (int x = 0; x < width; x++) {
