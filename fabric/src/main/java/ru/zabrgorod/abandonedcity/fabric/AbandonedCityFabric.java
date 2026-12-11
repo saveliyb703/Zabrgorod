@@ -122,7 +122,7 @@ public final class AbandonedCityFabric implements ModInitializer {
         });
 
         ServerChunkEvents.CHUNK_GENERATE.register((level, chunk) ->
-                CityWorldGenerator.generate(level, chunk.getPos()));
+                CityWorldGenerator.generate(level, chunk));
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 registerCommands(dispatcher));
