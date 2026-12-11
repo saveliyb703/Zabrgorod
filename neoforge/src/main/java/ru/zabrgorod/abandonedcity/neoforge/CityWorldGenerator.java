@@ -9,7 +9,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.trading.ItemCost;
+import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.EntityType;
@@ -28,6 +31,8 @@ public final class CityWorldGenerator {
 
     public static void generate(ServerLevel level, ChunkPos chunkPos) {
         if (level.dimension() != Level.OVERWORLD) return;
+        generateSpawnShelter(level, chunkPos);
+
         // Generate modded city structures only inside a circular 64-chunk radius
         // of an online player. Vanilla terrain/chunk loading remains untouched.
         boolean withinPlayerRange = false;
@@ -288,6 +293,79 @@ public final class CityWorldGenerator {
 
     private static void set(ServerLevel level, int x, int y, int z, Block block) {
         level.setBlock(new BlockPos(x, y, z), block.defaultBlockState(), 2);
+    }
+
+    /**
+     * Creates the starting shelter exactly once, as part of the world-spawn chunk.
+     * The shelter stays inside that chunk so generation never edits unloaded neighbours.
+     */
+    private static void generateSpawnShelter(ServerLevel level, ChunkPos chunkPos) {
+        BlockPos worldSpawn = level.getSharedSpawnPos();
+        if (chunkPos.x != Math.floorDiv(worldSpawn.getX(), 16)
+                || chunkPos.z != Math.floorDiv(worldSpawn.getZ(), 16)) return;
+
+        int x0 = chunkPos.getMinBlockX() + 3;
+        int z0 = chunkPos.getMinBlockZ() + 3;
+        int minY = Integer.MAX_VALUE;
+        int maxY = Integer.MIN_VALUE;
+        int sumY = 0;
+        for (int x = 0; x < 10; x++) {
+            for (int z = 0; z < 10; z++) {
+                int surfaceY = surface(level, x0 + x, z0 + z);
+                minY = Math.min(minY, surfaceY);
+                maxY = Math.max(maxY, surfaceY);
+                sumY += surfaceY;
+            }
+        }
+        if (maxY - minY > 5) return;
+        int y = Math.round(sumY / 100.0F);
+
+        for (int x = 0; x < 10; x++) {
+            for (int z = 0; z < 10; z++) {
+                set(level, x0 + x, y, z0 + z, Blocks.POLISHED_DEEPSLATE);
+                boolean edge = x == 0 || z == 0 || x == 9 || z == 9;
+                for (int h = 1; h <= 3; h++) {
+                    boolean doorway = z == 0 && x >= 4 && x <= 5 && h <= 2;
+                    set(level, x0 + x, y + h, z0 + z,
+                            edge && !doorway ? Blocks.DEEPSLATE_BRICKS : Blocks.AIR);
+                }
+                set(level, x0 + x, y + 4, z0 + z, Blocks.DEEPSLATE_TILES);
+            }
+        }
+        set(level, x0 + 2, y + 1, z0 + 2, Blocks.LANTERN);
+        set(level, x0 + 7, y + 1, z0 + 2, Blocks.LANTERN);
+
+        BlockPos chestPos = new BlockPos(x0 + 2, y + 1, z0 + 6);
+        level.setBlock(chestPos, Blocks.CHEST.defaultBlockState(), 3);
+        if (level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
+            chest.setItem(0, new ItemStack(Items.DIAMOND, 3));
+            chest.setItem(1, new ItemStack(Items.IRON_INGOT, 12));
+            chest.setItem(2, new ItemStack(Items.GOLDEN_APPLE, 2));
+            chest.setItem(3, new ItemStack(Items.EMERALD, 8));
+            chest.setItem(4, new ItemStack(Items.BREAD, 16));
+        }
+
+        var trader = EntityType.WANDERING_TRADER.create(level, EntitySpawnReason.COMMAND);
+        if (trader != null) {
+            trader.setPos(x0 + 6.5D, y + 1.0D, z0 + 6.5D);
+            trader.setCustomName(Component.literal("Торговец убежища"));
+            trader.setCustomNameVisible(true);
+            trader.setPersistenceRequired();
+            trader.getOffers().clear();
+            trader.getOffers().add(new MerchantOffer(new ItemCost(ModItems.SCRAP.get(), 8),
+                    new ItemStack(Items.EMERALD, 1), 16, 2, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 4),
+                    new ItemStack(ModItems.CANNED_FOOD.get(), 3), 16, 2, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 7),
+                    new ItemStack(ModItems.PISTOL_AMMO.get(), 16), 12, 3, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 10),
+                    new ItemStack(ModItems.RIFLE_AMMO.get(), 16), 10, 4, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 8),
+                    new ItemStack(ModItems.SHOTGUN_SHELL.get(), 12), 10, 4, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 24),
+                    new ItemStack(ModItems.KEVLAR_VEST.get()), 3, 8, 0.05F));
+            level.addFreshEntity(trader);
+        }
     }
 
     private static long mix(long value) {
