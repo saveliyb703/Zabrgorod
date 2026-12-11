@@ -188,7 +188,7 @@ public final class CityWorldGenerator {
             for (int z = 0; z < depth; z++) {
                 int worldX = startX + 5 + x;
                 int worldZ = startZ + 5 + z;
-                int y = surface(chunk, worldX, worldZ);
+                int y = groundSurface(level, chunk, worldX, worldZ);
                 if (!hasStableGround(level, worldX, y, worldZ)) return;
                 minY = Math.min(minY, y);
                 maxY = Math.max(maxY, y);
@@ -256,6 +256,18 @@ public final class CityWorldGenerator {
      * A build site must be supported by solid, dry terrain, not a floating block,
      * tree trunk, leaf canopy, or water surface.
      */
+    private static int groundSurface(ServerLevel level, LevelChunk chunk, int x, int z) {
+        int y = surface(chunk, x, z);
+        // Ignore tree trunks when checking the terrain itself. Leaves are already
+        // excluded by the heightmap, but logs can otherwise look like a build site.
+        while (y > level.getMinBuildHeight()) {
+            var state = level.getBlockState(new BlockPos(x, y, z));
+            if (!state.is(BlockTags.LOGS) && !state.is(BlockTags.LEAVES)) break;
+            y--;
+        }
+        return y;
+    }
+
     private static boolean hasStableGround(ServerLevel level, int x, int surfaceY, int z) {
         for (int depth = 0; depth < 3; depth++) {
             BlockPos pos = new BlockPos(x, surfaceY - depth, z);
@@ -587,7 +599,7 @@ public final class CityWorldGenerator {
             for (int z = 0; z < 10; z++) {
                 int worldX = x0 + x;
                 int worldZ = z0 + z;
-                int surfaceY = surface(chunk, worldX, worldZ);
+                int surfaceY = groundSurface(level, chunk, worldX, worldZ);
                 if (!hasStableGround(level, worldX, surfaceY, worldZ)) return;
                 terrainY[x][z] = surfaceY;
                 minY = Math.min(minY, surfaceY);
