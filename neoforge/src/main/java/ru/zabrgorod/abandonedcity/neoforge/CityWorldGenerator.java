@@ -229,6 +229,9 @@ public final class CityWorldGenerator {
                 if (variant == 1) chest.setItem(3, new ItemStack(Items.GOLD_INGOT, 4));
                 if (variant == 2) chest.setItem(3, new ItemStack(Items.GOLDEN_APPLE, 1));
                 if (variant == 3) chest.setItem(3, new ItemStack(Items.IRON_PICKAXE, 1));
+                chest.setItem(4, new ItemStack(ModItems.SCRAP.get(), 2 + variant));
+                chest.setItem(5, new ItemStack(ModItems.CANNED_FOOD.get(), 1 + variant));
+                chest.setItem(6, new ItemStack(ModItems.PISTOL_AMMO.get(), 6 + variant * 2));
             }
         }
     }
