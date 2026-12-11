@@ -1,12 +1,18 @@
 package ru.zabrgorod.abandonedcity.fabric;
 
 import java.util.Queue;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.chunk.LevelChunk;
+import net.minecraft.world.level.chunk.ChunkStatus;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -31,8 +37,19 @@ import net.minecraft.world.level.levelgen.Heightmap;
 public final class CityWorldGenerator {
     private record PendingGeneration(ServerLevel level, LevelChunk chunk) {}
     private static final Queue<PendingGeneration> PENDING = new ConcurrentLinkedQueue<>();
+    private static final Map<ServerLevel, PreGenerationState> PRE_GENERATION = new HashMap<>();
     private static final int REGION_CHUNKS = 16;
     private static final int CITY_RADIUS = 1;
+    private static final int PRE_GENERATION_RADIUS = 64;
+    private static final int MAX_PRE_GENERATION_IN_FLIGHT = 2;
+    private static final int PRE_GENERATION_SCAN_INTERVAL = 20;
+
+    private static final class PreGenerationState {
+        final Queue<ChunkPos> queue = new ConcurrentLinkedQueue<>();
+        final Set<Long> knownChunks = ConcurrentHashMap.newKeySet();
+        final AtomicInteger inFlight = new AtomicInteger();
+        int scanCooldown;
+    }
 
     private CityWorldGenerator() {}
 
@@ -43,16 +60,74 @@ public final class CityWorldGenerator {
         }
     }
 
-    /** Build at most one city chunk per server tick to spread block edits over time. */
+    /**
+     * Gradually request every chunk in a 64-chunk circle around each player.
+     * Only two FULL-chunk requests may be active per dimension at once.
+     */
+    private static void enqueuePlayerRadius(PreGenerationState state, ChunkPos center) {
+        for (int ring = 0; ring <= PRE_GENERATION_RADIUS; ring++) {
+            int ringSquared = ring * ring;
+            int previousSquared = (ring - 1) * (ring - 1);
+            for (int dx = -ring; dx <= ring; dx++) {
+                for (int dz = -ring; dz <= ring; dz++) {
+                    int distanceSquared = dx * dx + dz * dz;
+                    if (distanceSquared > ringSquared || (ring > 0 && distanceSquared <= previousSquared)) continue;
+                    int chunkX = center.x + dx;
+                    int chunkZ = center.z + dz;
+                    long key = chunkKey(chunkX, chunkZ);
+                    if (state.knownChunks.add(key)) state.queue.add(new ChunkPos(chunkX, chunkZ));
+                }
+            }
+        }
+    }
+
+    private static long chunkKey(int x, int z) {
+        return ((long) x << 32) ^ (z & 0xffffffffL);
+    }
+
+    private static void processPreGeneration(MinecraftServer server) {
+        for (ServerLevel level : server.getAllLevels()) {
+            if (level.players().isEmpty()) continue;
+            PreGenerationState state = PRE_GENERATION.computeIfAbsent(level, ignored -> new PreGenerationState());
+            if (state.scanCooldown-- <= 0) {
+                for (var player : level.players()) enqueuePlayerRadius(state, player.chunkPosition());
+                state.scanCooldown = PRE_GENERATION_SCAN_INTERVAL;
+            }
+            while (state.inFlight.get() < MAX_PRE_GENERATION_IN_FLIGHT) {
+                ChunkPos next = state.queue.poll();
+                if (next == null) break;
+                state.inFlight.incrementAndGet();
+                long key = chunkKey(next.x, next.z);
+                try {
+                    level.getChunkSource().getChunkFuture(next.x, next.z, ChunkStatus.FULL, true)
+                            .whenComplete((result, error) -> {
+                                state.inFlight.decrementAndGet();
+                                if (error != null) state.knownChunks.remove(key);
+                            });
+                } catch (RuntimeException exception) {
+                    state.inFlight.decrementAndGet();
+                    state.knownChunks.remove(key);
+                }
+            }
+        }
+    }
+
+    /** Build one city chunk per tick and advance bounded pre-generation. */
     public static void processPending(MinecraftServer server) {
         PendingGeneration pending = PENDING.peek();
-        if (pending == null) return;
-        if (pending.level().getServer() != server) {
-            PENDING.poll();
-            return;
+        if (pending != null) {
+            if (pending.level().getServer() != server) PENDING.poll();
+            else {
+                PENDING.poll();
+                generateNow(pending.level(), pending.chunk());
+            }
         }
-        PENDING.poll();
-        generateNow(pending.level(), pending.chunk());
+        processPreGeneration(server);
+    }
+
+    public static void clearPreGeneration() {
+        PRE_GENERATION.clear();
+        PENDING.clear();
     }
 
     private static void generateNow(ServerLevel level, LevelChunk chunk) {
@@ -60,19 +135,9 @@ public final class CityWorldGenerator {
         ChunkPos chunkPos = chunk.getPos();
         generateSpawnShelter(level, chunk);
 
-        // Generate around world spawn before players exist, and near players as they explore.
+        // The pre-generation queue requests chunks that were not loaded before.
+        // Do not discard their city pass just because the player moved meanwhile.
         ChunkPos spawnChunk = new ChunkPos(level.getRespawnData().pos());
-        boolean withinPlayerRange = inRadius(chunkPos, spawnChunk, 64);
-        if (!withinPlayerRange) {
-            for (var player : level.players()) {
-                if (inRadius(chunkPos, player.chunkPosition(), 64)) {
-                    withinPlayerRange = true;
-                    break;
-                }
-            }
-        }
-        if (!withinPlayerRange) return;
-
         int spawnCityCenterX = spawnChunk.x + 3;
         int spawnCityCenterZ = spawnChunk.z + 3;
         boolean spawnDistrictChunk = Math.abs(chunkPos.x - spawnCityCenterX) <= CITY_RADIUS
