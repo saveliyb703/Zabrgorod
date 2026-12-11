@@ -87,7 +87,7 @@ public final class CityWorldGenerator {
 
     private static void processPreGeneration(MinecraftServer server) {
         for (ServerLevel level : server.getAllLevels()) {
-            if (level.players().isEmpty()) continue;
+            if (level.dimension() != Level.OVERWORLD || level.players().isEmpty()) continue;
             PreGenerationState state = PRE_GENERATION.computeIfAbsent(level, ignored -> new PreGenerationState());
             if (state.scanCooldown-- <= 0) {
                 for (var player : level.players()) enqueuePlayerRadius(state, player.chunkPosition());
