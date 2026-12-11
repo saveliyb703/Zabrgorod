@@ -46,16 +46,24 @@ public final class CityWorldGenerator {
         }
         if (!withinPlayerRange) return;
 
-        boolean spawnCityChunk = chunkPos.x == spawnChunk.x + 1 && chunkPos.z == spawnChunk.z + 1;
+        int spawnCityCenterX = spawnChunk.x + 3;
+        int spawnCityCenterZ = spawnChunk.z + 3;
+        boolean spawnDistrictChunk = Math.abs(chunkPos.x - spawnCityCenterX) <= CITY_RADIUS
+                && Math.abs(chunkPos.z - spawnCityCenterZ) <= CITY_RADIUS;
         int regionX = Math.floorDiv(chunkPos.x, REGION_CHUNKS);
         int regionZ = Math.floorDiv(chunkPos.z, REGION_CHUNKS);
         long regionHash = mix(level.getSeed() ^ (long) regionX * 341873128712L
                 ^ (long) regionZ * 132897987541L);
-        if (Math.floorMod(regionHash, 4) != 0 && !spawnCityChunk) return;
+        if (Math.floorMod(regionHash, 4) != 0 && !spawnDistrictChunk) return;
 
         int centerX = regionX * REGION_CHUNKS + 5 + (int) Math.floorMod(regionHash >>> 8, 6);
         int centerZ = regionZ * REGION_CHUNKS + 5 + (int) Math.floorMod(regionHash >>> 16, 6);
-        if (!spawnCityChunk && (chunkPos.x != centerX || chunkPos.z != centerZ)) return;
+        if (spawnDistrictChunk) {
+            centerX = spawnCityCenterX;
+            centerZ = spawnCityCenterZ;
+        }
+        if (Math.abs(chunkPos.x - centerX) > CITY_RADIUS
+                || Math.abs(chunkPos.z - centerZ) > CITY_RADIUS) return;
 
         int startX = chunkPos.getMinBlockX();
         int startZ = chunkPos.getMinBlockZ();
@@ -90,7 +98,7 @@ public final class CityWorldGenerator {
             default -> modBlock("rusted_metal");
         };
 
-        buildRuin(level, startX + 3, baseY, startZ + 3,
+        buildRuin(level, startX + 5, baseY, startZ + 5,
                 width, depth, height, wall, style, tileHash);
         addStreetDetails(level, startX, startZ, baseY, tileHash);
     }
