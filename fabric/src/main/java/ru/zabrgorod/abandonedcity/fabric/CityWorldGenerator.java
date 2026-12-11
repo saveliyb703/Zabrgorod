@@ -46,15 +46,16 @@ public final class CityWorldGenerator {
         }
         if (!withinPlayerRange) return;
 
+        boolean spawnCityChunk = chunkPos.x == spawnChunk.x + 1 && chunkPos.z == spawnChunk.z + 1;
         int regionX = Math.floorDiv(chunkPos.x, REGION_CHUNKS);
         int regionZ = Math.floorDiv(chunkPos.z, REGION_CHUNKS);
         long regionHash = mix(level.getSeed() ^ (long) regionX * 341873128712L
                 ^ (long) regionZ * 132897987541L);
-        if (Math.floorMod(regionHash, 4) != 0) return;
+        if (Math.floorMod(regionHash, 4) != 0 && !spawnCityChunk) return;
 
         int centerX = regionX * REGION_CHUNKS + 5 + (int) Math.floorMod(regionHash >>> 8, 6);
         int centerZ = regionZ * REGION_CHUNKS + 5 + (int) Math.floorMod(regionHash >>> 16, 6);
-        if (chunkPos.x != centerX || chunkPos.z != centerZ) return;
+        if (!spawnCityChunk && (chunkPos.x != centerX || chunkPos.z != centerZ)) return;
 
         int startX = chunkPos.getMinBlockX();
         int startZ = chunkPos.getMinBlockZ();
@@ -323,10 +324,13 @@ public final class CityWorldGenerator {
             }
         }
         if (maxY - minY > 5) return;
-        int y = Math.round(sumY / 100.0F);
+        int y = minY;
 
         for (int x = 0; x < 10; x++) {
             for (int z = 0; z < 10; z++) {
+                for (int clearY = y + 1; clearY <= maxY + 6; clearY++) {
+                    set(level, x0 + x, clearY, z0 + z, Blocks.AIR);
+                }
                 set(level, x0 + x, y, z0 + z, modBlock("rubble_concrete"));
                 boolean edge = x == 0 || z == 0 || x == 9 || z == 9;
                 for (int h = 1; h <= 3; h++) {
