@@ -216,6 +216,18 @@ public final class CityWorldGenerator {
             }
         }
 
+        // A ranged scavenger patrols a smaller number of ruins.
+        if (Math.floorMod(seed >>> 5, 7) == 0) {
+            var scout = EntityType.PILLAGER.create(level, EntitySpawnReason.COMMAND);
+            if (scout != null) {
+                scout.setPos(x0 + 2.5D, y + 1.0D, z0 + 2.5D);
+                scout.setCustomName(Component.literal("Снайпер-мародёр"));
+                scout.setCustomNameVisible(true);
+                scout.setPersistenceRequired();
+                level.addFreshEntity(scout);
+            }
+        }
+
         // About one abandoned supply cache per three generated buildings.
         if (Math.floorMod(seed, 3) == 0) {
             BlockPos chestPos = new BlockPos(x0 + width / 2, y + 1, z0 + depth / 2);
