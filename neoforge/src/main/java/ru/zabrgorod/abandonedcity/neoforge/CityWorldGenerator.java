@@ -26,13 +26,14 @@ public final class CityWorldGenerator {
 
     public static void generate(ServerLevel level, ChunkPos chunkPos) {
         if (level.dimension() != Level.OVERWORLD) return;
-        // Limit modded city decoration to a 64-chunk square around online players.
-        // Vanilla terrain generation is not changed by this guard.
+        // Generate modded city structures only inside a circular 64-chunk radius
+        // of an online player. Vanilla terrain/chunk loading remains untouched.
         boolean withinPlayerRange = false;
         for (var player : level.players()) {
             ChunkPos playerChunk = player.chunkPosition();
-            if (Math.abs(chunkPos.x - playerChunk.x) <= 64
-                    && Math.abs(chunkPos.z - playerChunk.z) <= 64) {
+            long dx = (long) chunkPos.x - playerChunk.x;
+            long dz = (long) chunkPos.z - playerChunk.z;
+            if (dx * dx + dz * dz <= 64L * 64L) {
                 withinPlayerRange = true;
                 break;
             }
