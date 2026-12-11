@@ -7,7 +7,7 @@
   "authors": ["Zabrgorod Team"],
   "license": "All-Rights-Reserved",
   "environment": "*",
-  "entrypoints": { "main": ["ru.zabrgorod.abandonedcity.fabric.AbandonedCityFabric"] },
+  "entrypoints": { "main": ["ru.zabrgorod.abandonedcity.fabric.AbandonedCityFabric"], "client": ["ru.zabrgorod.abandonedcity.fabric.AbandonedCityClient"] },
   "depends": {
     "fabricloader": ">=0.18.1",
     "minecraft": "1.21.11",
