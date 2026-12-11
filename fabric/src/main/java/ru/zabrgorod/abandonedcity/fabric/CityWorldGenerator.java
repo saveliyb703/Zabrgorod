@@ -124,7 +124,7 @@ public final class CityWorldGenerator {
             default -> modBlock("rusted_metal");
         };
 
-        buildRuin(level, startX + 5, baseY, startZ + 5,
+        buildRuin(level, chunk, startX + 5, baseY, startZ + 5,
                 width, depth, height, wall, style, tileHash);
         addStreetDetails(level, chunk, startX, startZ, baseY, tileHash);
     }
@@ -165,11 +165,24 @@ public final class CityWorldGenerator {
         level.setBlock(new BlockPos(x, y, z), block.defaultBlockState(), 2);
     }
 
-    private static void buildRuin(ServerLevel level, int x0, int y, int z0,
+    private static void buildRuin(ServerLevel level, LevelChunk chunk, int x0, int y, int z0,
                                   int width, int depth, int height, Block wall,
                                   int style, long seed) {
         Block floor = modBlock("rubble_concrete");
         Block roof = modBlock("city_brick");
+
+        // Remove the original terrain and vegetation from the full building footprint.
+        // The surface heightmap includes trees and other generated vegetation, so this
+        // clears hills and foliage that would otherwise remain inside the finished ruin.
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < depth; z++) {
+                int terrainTop = surface(chunk, x0 + x, z0 + z);
+                int clearTop = Math.max(y + height + 1, terrainTop);
+                for (int clearY = y + 1; clearY <= clearTop; clearY++) {
+                    set(level, x0 + x, clearY, z0 + z, Blocks.AIR);
+                }
+            }
+        }
 
         // Broken foundation and interior floors.
         for (int x = 0; x < width; x++) {
