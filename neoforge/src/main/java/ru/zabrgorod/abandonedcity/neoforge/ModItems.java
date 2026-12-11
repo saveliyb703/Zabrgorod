@@ -14,8 +14,13 @@ public final class ModItems {
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(AbandonedCityNeoForge.MOD_ID);
 
     public static final DeferredItem<Item> SCRAP = simple("scrap");
-    public static final DeferredItem<Item> CANNED_FOOD = ITEMS.register("canned_food", () -> new Item(
-            new Item.Properties().food(new FoodProperties.Builder().nutrition(6).saturationModifier(0.6F).build())));
+    public static final DeferredItem<Item> CANNED_FOOD = ITEMS.register("canned_food", () -> {
+        FoodProperties fresh = new FoodProperties.Builder()
+                .nutrition(6).saturationModifier(0.6F).build();
+        FoodProperties spoiled = new FoodProperties.Builder()
+                .nutrition(2).saturationModifier(0.1F).build();
+        return new PerishableFoodItem(new Item.Properties().food(fresh), spoiled);
+    });
     public static final DeferredItem<Item> EXPIRED_CANNED_FOOD = ITEMS.register("expired_canned_food", () -> new Item(
             new Item.Properties().food(new FoodProperties.Builder().nutrition(2).saturationModifier(0.1F).build())));
 
