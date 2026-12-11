@@ -10,6 +10,7 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.commands.CommandSourceStack;
@@ -24,6 +25,11 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.MobCategory;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.monster.illager.Vindicator;
+import net.minecraft.world.entity.monster.illager.Pillager;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
@@ -44,6 +50,8 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 
 public final class AbandonedCityFabric implements ModInitializer {
     public static final String MOD_ID = "abandonedcity";
+    public static EntityType<CityScavengerEntity> CITY_SCAVENGER;
+    public static EntityType<CitySniperEntity> CITY_SNIPER;
 
     private static final List<Item> CREATIVE_ITEMS = new ArrayList<>();
     private static final List<Item> BLOCK_ITEMS = new ArrayList<>();
@@ -51,6 +59,8 @@ public final class AbandonedCityFabric implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        CITY_SCAVENGER = registerMob("city_scavenger", CityScavengerEntity::new, Vindicator.createAttributes());
+        CITY_SNIPER = registerMob("city_sniper", CitySniperEntity::new, Pillager.createAttributes());
         registerItem("scrap", new Item.Properties());
         FoodProperties freshCannedFood = new FoodProperties.Builder()
                 .nutrition(6).saturationModifier(0.6F).build();
@@ -289,6 +299,16 @@ public final class AbandonedCityFabric implements ModInitializer {
     }
 
     public static Item getModItem(String name) { return MOD_ITEMS.get(name); }
+
+    private static <T extends Mob> EntityType<T> registerMob(
+            String name, EntityType.EntityFactory<T> factory, AttributeSupplier.Builder attributes) {
+        ResourceKey<EntityType<?>> key = ResourceKey.create(Registries.ENTITY_TYPE, id(name));
+        EntityType<T> type = EntityType.Builder.of(factory, MobCategory.MONSTER)
+                .sized(0.6F, 1.95F).clientTrackingRange(8).build(key);
+        Registry.register(BuiltInRegistries.ENTITY_TYPE, key, type);
+        FabricDefaultAttributeRegistry.register(type, attributes);
+        return type;
+    }
 
     private static ResourceKey<Item> itemKey(String name) {
         return ResourceKey.create(Registries.ITEM, id(name));
