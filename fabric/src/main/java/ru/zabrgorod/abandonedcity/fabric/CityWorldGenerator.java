@@ -3,6 +3,7 @@ package ru.zabrgorod.abandonedcity.fabric;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.chunk.LevelChunk;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -29,9 +30,10 @@ public final class CityWorldGenerator {
 
     private CityWorldGenerator() {}
 
-    public static void generate(ServerLevel level, ChunkPos chunkPos) {
+    public static void generate(ServerLevel level, LevelChunk chunk) {
         if (level.dimension() != Level.OVERWORLD) return;
-        generateSpawnShelter(level, chunkPos);
+        ChunkPos chunkPos = chunk.getPos();
+        generateSpawnShelter(level, chunk);
 
         // Generate around world spawn before players exist, and near players as they explore.
         ChunkPos spawnChunk = new ChunkPos(level.getRespawnData().pos());
@@ -72,7 +74,7 @@ public final class CityWorldGenerator {
         int totalY = 0;
         for (int x = 4; x <= 13; x++) {
             for (int z = 4; z <= 13; z++) {
-                int y = surface(level, startX + x, startZ + z);
+                int y = surface(chunk, startX + x, startZ + z);
                 minY = Math.min(minY, y);
                 maxY = Math.max(maxY, y);
                 totalY += y;
@@ -82,7 +84,7 @@ public final class CityWorldGenerator {
         // Flatten the shelter to the mean local surface instead of skipping uneven spawn terrain.
         int baseY = Math.round(totalY / 100.0F);
 
-        buildRoads(level, startX, startZ);
+        buildRoads(level, chunk, startX, startZ);
 
         long tileHash = mix(regionHash ^ (long) chunkPos.x * 73428767L
                 ^ (long) chunkPos.z * 912931L);
@@ -100,7 +102,7 @@ public final class CityWorldGenerator {
 
         buildRuin(level, startX + 5, baseY, startZ + 5,
                 width, depth, height, wall, style, tileHash);
-        addStreetDetails(level, startX, startZ, baseY, tileHash);
+        addStreetDetails(level, chunk, startX, startZ, baseY, tileHash);
     }
 
     private static Block modBlock(String name) { return AbandonedCityFabric.getModBlock(name); }
@@ -110,30 +112,32 @@ public final class CityWorldGenerator {
         return dx * dx + dz * dz <= (long) radius * radius;
     }
 
-    private static int surface(ServerLevel level, int x, int z) {
-        return level.getHeight(Heightmap.Types.WORLD_SURFACE_WG, x, z) - 1;
+    private static int surface(LevelChunk chunk, int x, int z) {
+        // Read the heightmap from the chunk currently being generated. Calling
+        // ServerLevel.getHeight here can recursively request generation of this chunk.
+        return chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x & 15, z & 15) - 1;
     }
 
-    private static void buildRoads(ServerLevel level, int startX, int startZ) {
+    private static void buildRoads(ServerLevel level, LevelChunk chunk, int startX, int startZ) {
         for (int i = 0; i < 16; i++) {
             for (int lane = 0; lane < 4; lane++) {
                 Block road = lane == 0 || lane == 3 ? modBlock("rubble_concrete") : modBlock("asphalt");
-                putSurface(level, startX + i, startZ + lane, road);
-                putSurface(level, startX + lane, startZ + i, road);
+                putSurface(level, chunk, startX + i, startZ + lane, road);
+                putSurface(level, chunk, startX + lane, startZ + i, road);
             }
             // Faded, broken yellow lane markings.
             if (Math.floorMod(i, 8) < 3) {
-                putSurface(level, startX + i, startZ + 1, modBlock("road_marking"));
-                putSurface(level, startX + 1, startZ + i, Blocks.YELLOW_CONCRETE);
+                putSurface(level, chunk, startX + i, startZ + 1, modBlock("road_marking"));
+                putSurface(level, chunk, startX + 1, startZ + i, Blocks.YELLOW_CONCRETE);
             }
             // Raised, cracked-looking sidewalks around the block.
-            putSurface(level, startX + i, startZ + 4, modBlock("rubble_concrete"));
-            putSurface(level, startX + 4, startZ + i, Blocks.STONE_BRICK_SLAB);
+            putSurface(level, chunk, startX + i, startZ + 4, modBlock("rubble_concrete"));
+            putSurface(level, chunk, startX + 4, startZ + i, Blocks.STONE_BRICK_SLAB);
         }
     }
 
-    private static void putSurface(ServerLevel level, int x, int z, Block block) {
-        int y = surface(level, x, z);
+    private static void putSurface(ServerLevel level, LevelChunk chunk, int x, int z, Block block) {
+        int y = surface(chunk, x, z);
         level.setBlock(new BlockPos(x, y, z), block.defaultBlockState(), 2);
     }
 
@@ -282,13 +286,13 @@ public final class CityWorldGenerator {
         }
     }
 
-    private static void addStreetDetails(ServerLevel level, int startX, int startZ,
+    private static void addStreetDetails(ServerLevel level, LevelChunk chunk, int startX, int startZ,
                                          int baseY, long seed) {
         // A surviving lamp at the corner of selected blocks.
         if (Math.floorMod(seed, 3) == 0) {
             int x = startX + 4;
             int z = startZ + 4;
-            int y = surface(level, x, z) + 1;
+            int y = surface(chunk, x, z) + 1;
             set(level, x, y, z, Blocks.COBBLESTONE_WALL);
             set(level, x, y + 1, z, Blocks.IRON_BARS);
             set(level, x, y + 2, z, Blocks.LANTERN);
@@ -299,7 +303,7 @@ public final class CityWorldGenerator {
             int x = startX + 5 + (int) Math.floorMod(seed >>> (i * 5), 9);
             int z = startZ + 1 + (int) Math.floorMod(seed >>> (i * 7 + 3), 2);
             if (Math.floorMod(seed >>> (i * 3), 4) == 0) {
-                int y = surface(level, x, z);
+                int y = surface(chunk, x, z);
                 set(level, x, y, z, Blocks.COARSE_DIRT);
             }
         }
@@ -313,7 +317,8 @@ public final class CityWorldGenerator {
      * Creates the starting shelter exactly once, as part of the world-spawn chunk.
      * The shelter stays inside that chunk so generation never edits unloaded neighbours.
      */
-    private static void generateSpawnShelter(ServerLevel level, ChunkPos chunkPos) {
+    private static void generateSpawnShelter(ServerLevel level, LevelChunk chunk) {
+        ChunkPos chunkPos = chunk.getPos();
         BlockPos worldSpawn = level.getRespawnData().pos();
         if (chunkPos.x != Math.floorDiv(worldSpawn.getX(), 16)
                 || chunkPos.z != Math.floorDiv(worldSpawn.getZ(), 16)) return;
@@ -324,7 +329,7 @@ public final class CityWorldGenerator {
         int maxY = Integer.MIN_VALUE;
         for (int x = 0; x < 10; x++) {
             for (int z = 0; z < 10; z++) {
-                int surfaceY = surface(level, x0 + x, z0 + z);
+                int surfaceY = surface(chunk, x0 + x, z0 + z);
                 minY = Math.min(minY, surfaceY);
                 maxY = Math.max(maxY, surfaceY);
             }
