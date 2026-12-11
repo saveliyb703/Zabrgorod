@@ -11,6 +11,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
@@ -126,6 +127,7 @@ public final class AbandonedCityFabric implements ModInitializer {
         ServerChunkEvents.CHUNK_GENERATE.register((level, chunk) ->
                 CityWorldGenerator.generate(level, chunk));
         ServerTickEvents.END_SERVER_TICK.register(CityWorldGenerator::processPending);
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> CityWorldGenerator.clearPreGeneration());
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 registerCommands(dispatcher));
