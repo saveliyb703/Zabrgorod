@@ -15,9 +15,14 @@ public final class AbandonedCityNeoForge {
 
     public AbandonedCityNeoForge(IEventBus modEventBus) {
         ModBlocks.BLOCKS.register(modEventBus);
+        ModEntities.ENTITY_TYPES.register(modEventBus);
         ModItems.ITEMS.register(modEventBus);
         ModCreativeTabs.TABS.register(modEventBus);
         NeoForge.EVENT_BUS.addListener(CityCommands::register);
+        modEventBus.addListener((net.neoforged.neoforge.event.entity.EntityAttributeCreationEvent event) -> {
+            event.put(ModEntities.CITY_SCAVENGER.get(), net.minecraft.world.entity.monster.illager.Vindicator.createAttributes().build());
+            event.put(ModEntities.CITY_SNIPER.get(), net.minecraft.world.entity.monster.illager.Pillager.createAttributes().build());
+        });
         // Cancel zombies, husks, drowned and other Zombie subclasses at spawn/load time.
         NeoForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
             if (event.getEntity() instanceof Zombie) event.setCanceled(true);
