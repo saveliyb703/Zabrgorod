@@ -10,7 +10,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.npc.WanderingTrader;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.item.ItemStack;
@@ -92,13 +91,12 @@ public final class CityCommands {
             chest.setItem(2, new ItemStack(Items.GOLDEN_APPLE, 2));
             chest.setItem(3, new ItemStack(Items.EMERALD, 8));
         }
-        WanderingTrader trader = EntityType.WANDERING_TRADER.create(level, EntitySpawnReason.COMMAND);
+        var trader = EntityType.WANDERING_TRADER.create(level, EntitySpawnReason.COMMAND);
         if (trader != null) {
             trader.setPos(base.getX() + 0.5D, base.getY() + 1.0D, base.getZ() + 0.5D);
             trader.setCustomName(Component.literal("Торговец убежища"));
             trader.setCustomNameVisible(true);
             trader.setPersistenceRequired();
-            trader.updateTrades();
             level.addFreshEntity(trader);
         }
         player.sendSystemMessage(Component.literal("Убежище построено: внутри сундук с припасами, рядом торговец."));
