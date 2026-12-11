@@ -25,7 +25,7 @@ import net.minecraft.world.level.levelgen.Heightmap;
  */
 public final class CityWorldGenerator {
     private static final int REGION_CHUNKS = 16;
-    private static final int CITY_RADIUS = 2;
+    private static final int CITY_RADIUS = 1;
 
     private CityWorldGenerator() {}
 
