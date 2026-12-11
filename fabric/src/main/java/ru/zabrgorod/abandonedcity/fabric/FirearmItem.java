@@ -47,6 +47,8 @@ public final class FirearmItem extends Item {
     public InteractionResult use(Level level, Player player, InteractionHand hand) {
         ItemStack weapon = player.getItemInHand(hand);
         if (player.isShiftKeyDown()) {
+            // Reuse the vanilla arm swing as a visible reload motion on the client.
+            player.swing(hand);
             if (!level.isClientSide() && reload(player, weapon)) {
                 player.getCooldowns().addCooldown(weapon, 8);
             }
@@ -58,6 +60,8 @@ public final class FirearmItem extends Item {
             }
             return InteractionResult.SUCCESS;
         }
+        // The vanilla swing animates the held 3D weapon during each shot.
+        player.swing(hand);
         if (!level.isClientSide() && level instanceof ServerLevel serverLevel) {
             Vec3 look = player.getLookAngle().normalize();
             for (int i = 0; i < pellets; i++) {
