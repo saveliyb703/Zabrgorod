@@ -9,6 +9,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 import net.minecraft.commands.CommandSourceStack;
@@ -23,6 +24,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntitySpawnReason;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.network.chat.Component;
@@ -32,6 +34,8 @@ import net.minecraft.world.food.FoodProperties;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.ItemCost;
+import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.equipment.ArmorMaterials;
 import net.minecraft.world.item.equipment.ArmorType;
 import net.minecraft.world.level.block.Block;
@@ -92,6 +96,11 @@ public final class AbandonedCityFabric implements ModInitializer {
                         .displayItems((parameters, output) ->
                                 CREATIVE_ITEMS.forEach(output::accept))
                         .build());
+
+        // Remove zombies and all vanilla zombie variants as soon as they enter a server world.
+        ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
+            if (entity instanceof Zombie) entity.discard();
+        });
 
         ServerChunkEvents.CHUNK_GENERATE.register((level, chunk) ->
                 CityWorldGenerator.generate(level, chunk.getPos()));
@@ -177,6 +186,19 @@ public final class AbandonedCityFabric implements ModInitializer {
             trader.setCustomName(Component.literal("Торговец убежища"));
             trader.setCustomNameVisible(true);
             trader.setPersistenceRequired();
+            trader.getOffers().clear();
+            trader.getOffers().add(new MerchantOffer(new ItemCost(MOD_ITEMS.get("scrap"), 8),
+                    new ItemStack(Items.EMERALD, 1), 16, 2, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 4),
+                    new ItemStack(MOD_ITEMS.get("canned_food"), 3), 16, 2, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 7),
+                    new ItemStack(MOD_ITEMS.get("pistol_ammo"), 16), 12, 3, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 10),
+                    new ItemStack(MOD_ITEMS.get("rifle_ammo"), 16), 10, 4, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 8),
+                    new ItemStack(MOD_ITEMS.get("shotgun_shell"), 12), 10, 4, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 24),
+                    new ItemStack(MOD_ITEMS.get("kevlar_vest"), 1), 3, 8, 0.05F));
             level.addFreshEntity(trader);
         }
         player.sendSystemMessage(Component.literal("Убежище построено: внутри сундук с припасами, рядом торговец."));
