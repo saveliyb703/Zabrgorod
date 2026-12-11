@@ -246,7 +246,7 @@ public final class CityWorldGenerator {
             int storyY = y + story * 3;
             int partitionZ = depth / 2;
             for (int x = 2; x < width - 2; x++) {
-                if (x >= middleX - 1 && x <= middleX + 1) continue;
+                if (x == middleX) continue;
                 for (int h = 1; h <= 2; h++) {
                     if (Math.floorMod(x * 7 + h * 3 + story + (int) seed, 9) != 0) {
                         set(level, x0 + x, storyY + h, z0 + partitionZ, wall);
@@ -314,6 +314,12 @@ public final class CityWorldGenerator {
                     set(level, x0 + x, y + 4, z0 - 1, Blocks.IRON_BARS);
                 }
             }
+        }
+
+        // A ladder in the rear stairwell connects all surviving floors.
+        // Its north-facing side is supported by the solid rear wall.
+        for (int h = 1; h < height; h++) {
+            set(level, x0 + middleX, y + h, z0 + depth - 2, Blocks.LADDER);
         }
 
         // Furnish each ruined building so the interior has a readable purpose.
