@@ -207,7 +207,7 @@ public final class CityWorldGenerator {
 
         // A hostile scavenger guards some ruins; no zombie entities are used.
         if (Math.floorMod(seed >>> 3, 5) == 0) {
-            var raider = EntityType.VINDICATOR.create(level, EntitySpawnReason.COMMAND);
+            var raider = ModEntities.CITY_SCAVENGER.get().create(level, EntitySpawnReason.COMMAND);
             if (raider != null) {
                 raider.setPos(x0 + width / 2.0D + 0.5D, y + 1.0D, z0 + depth / 2.0D + 0.5D);
                 raider.setCustomName(Component.literal("Городской мародёр"));
@@ -219,7 +219,7 @@ public final class CityWorldGenerator {
 
         // A ranged scavenger patrols a smaller number of ruins.
         if (Math.floorMod(seed >>> 5, 7) == 0) {
-            var scout = EntityType.PILLAGER.create(level, EntitySpawnReason.COMMAND);
+            var scout = ModEntities.CITY_SNIPER.get().create(level, EntitySpawnReason.COMMAND);
             if (scout != null) {
                 scout.setPos(x0 + 2.5D, y + 1.0D, z0 + 2.5D);
                 scout.setCustomName(Component.literal("Снайпер-мародёр"));
