@@ -4,18 +4,20 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
-import net.minecraft.network.chat.Component;
 
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
-import java.util.Comparator;
+import java.security.MessageDigest;
+import java.util.HexFormat;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.jar.JarFile;
 
 public final class UpdateChecker {
     private static final String RELEASE_API =
@@ -39,27 +41,39 @@ public final class UpdateChecker {
                 connection.setRequestProperty("User-Agent", "AbandonedCity-Mod-Updater");
                 connection.setConnectTimeout(7000);
                 connection.setReadTimeout(7000);
-                try (InputStream input = connection.getInputStream()) {
-                    JsonObject json = JsonParser.parseString(new String(input.readAllBytes(),
-                            java.nio.charset.StandardCharsets.UTF_8)).getAsJsonObject();
-                    String tag = json.get("tag_name").getAsString();
-                    String current = FabricLoader.getInstance().getModContainer("abandonedcity")
-                            .orElseThrow().getMetadata().getVersion().getFriendlyString();
-                    if (compareVersions(tag, current) <= 0) return;
-                    var assets = json.getAsJsonArray("assets");
-                    for (var element : assets) {
-                        JsonObject asset = element.getAsJsonObject();
-                        String name = asset.get("name").getAsString();
-                        if (name.endsWith(".jar") && !name.endsWith("-sources.jar")) {
-                            available = new Release(tag, name, asset.get("browser_download_url").getAsString());
-                            break;
+                try {
+                    int response = connection.getResponseCode();
+                    if (response != HttpURLConnection.HTTP_OK) {
+                        throw new IllegalStateException("GitHub вернул HTTP " + response);
+                    }
+                    try (InputStream input = connection.getInputStream()) {
+                        JsonObject json = JsonParser.parseString(new String(input.readAllBytes(),
+                                StandardCharsets.UTF_8)).getAsJsonObject();
+                        String tag = json.get("tag_name").getAsString();
+                        String current = FabricLoader.getInstance().getModContainer("abandonedcity")
+                                .orElseThrow().getMetadata().getVersion().getFriendlyString();
+                        if (compareVersions(tag, current) <= 0) return;
+
+                        var assets = json.getAsJsonArray("assets");
+                        for (var element : assets) {
+                            JsonObject asset = element.getAsJsonObject();
+                            String name = asset.get("name").getAsString();
+                            String digest = asset.has("digest") && !asset.get("digest").isJsonNull()
+                                    ? asset.get("digest").getAsString() : "";
+                            if (name.endsWith(".jar") && !name.endsWith("-sources.jar")
+                                    && digest.matches("sha256:[0-9a-fA-F]{64}")) {
+                                available = new Release(tag, name,
+                                        asset.get("browser_download_url").getAsString(),
+                                        digest.substring("sha256:".length()).toLowerCase());
+                                break;
+                            }
                         }
                     }
                 } finally {
                     connection.disconnect();
                 }
             } catch (Exception ignored) {
-                // Offline, rate-limited, or no public release: keep the game unaffected.
+                // Offline, rate-limited, or no valid signed-by-digest release: keep the game unaffected.
             } finally {
                 CHECKED.set(true);
             }
@@ -75,27 +89,50 @@ public final class UpdateChecker {
 
     static void downloadAndSchedule(Minecraft minecraft, Release release) {
         WORKER.submit(() -> {
+            Path staged = null;
             try {
                 Path gameDir = FabricLoader.getInstance().getGameDir();
                 Path updates = gameDir.resolve(".abandonedcity-update");
                 Files.createDirectories(updates);
-                Path staged = updates.resolve(release.fileName + ".download");
+                staged = updates.resolve(release.fileName + ".download");
+
                 HttpURLConnection connection = (HttpURLConnection) URI.create(release.downloadUrl).toURL().openConnection();
                 connection.setRequestProperty("User-Agent", "AbandonedCity-Mod-Updater");
                 connection.setConnectTimeout(15000);
                 connection.setReadTimeout(30000);
-                try (InputStream input = connection.getInputStream()) {
-                    Files.copy(input, staged, StandardCopyOption.REPLACE_EXISTING);
+                try {
+                    int response = connection.getResponseCode();
+                    if (response != HttpURLConnection.HTTP_OK) {
+                        throw new IllegalStateException("Сервер загрузки вернул HTTP " + response);
+                    }
+                    try (InputStream input = connection.getInputStream()) {
+                        Files.copy(input, staged, StandardCopyOption.REPLACE_EXISTING);
+                    }
                 } finally {
                     connection.disconnect();
                 }
-                if (Files.size(staged) < 10000) throw new IllegalStateException("Downloaded file is too small");
+
+                if (Files.size(staged) < 10000) {
+                    throw new IllegalStateException("Загруженный файл слишком маленький");
+                }
+                String actualDigest = HexFormat.of().formatHex(
+                        MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(staged)));
+                if (!MessageDigest.isEqual(actualDigest.getBytes(StandardCharsets.US_ASCII),
+                        release.sha256.getBytes(StandardCharsets.US_ASCII))) {
+                    throw new IllegalStateException("Контрольная сумма JAR не совпала");
+                }
+                validateModJar(staged, release.tag);
+
                 Path target = FabricLoader.getInstance().getModContainer("abandonedcity").orElseThrow()
                         .getOrigin().getPaths().stream()
                         .filter(p -> p.toString().toLowerCase().endsWith(".jar"))
-                        .findFirst().orElseThrow(() -> new IllegalStateException("Cannot locate installed mod JAR"));
+                        .findFirst().orElseThrow(() -> new IllegalStateException("Не найден установленный JAR мода"));
+                if (target.toAbsolutePath().normalize().equals(staged.toAbsolutePath().normalize())) {
+                    throw new IllegalStateException("Путь обновления совпадает с путём установленного мода");
+                }
+
                 Path installer = updates.resolve("InstallUpdate.java");
-                Files.writeString(installer, INSTALLER_SOURCE, java.nio.charset.StandardCharsets.UTF_8);
+                Files.writeString(installer, INSTALLER_SOURCE, StandardCharsets.UTF_8);
                 String java = Path.of(System.getProperty("java.home"), "bin",
                         System.getProperty("os.name").toLowerCase().contains("win") ? "java.exe" : "java").toString();
                 new ProcessBuilder(java, installer.toString(), Long.toString(ProcessHandle.current().pid()),
@@ -105,12 +142,32 @@ public final class UpdateChecker {
                         .redirectOutput(updates.resolve("installer.log").toFile())
                         .start();
                 minecraft.execute(() -> minecraft.setScreen(new UpdateScreen(
-                        release, "Файл скачан. Обновление установится после закрытия Minecraft.")));
+                        release, "Файл проверен и скачан. Обновление установится после закрытия Minecraft.")));
             } catch (Exception error) {
+                if (staged != null) {
+                    try { Files.deleteIfExists(staged); } catch (Exception ignored) {}
+                }
+                String message = error.getMessage() == null ? error.getClass().getSimpleName() : error.getMessage();
                 minecraft.execute(() -> minecraft.setScreen(new UpdateScreen(
-                        release, "Не удалось подготовить обновление: " + error.getMessage())));
+                        release, "Не удалось подготовить обновление: " + message)));
             }
         });
+    }
+
+    private static void validateModJar(Path jar, String tag) throws Exception {
+        try (JarFile file = new JarFile(jar.toFile())) {
+            var metadata = file.getJarEntry("fabric.mod.json");
+            if (metadata == null) throw new IllegalStateException("В скачанном JAR нет fabric.mod.json");
+            try (InputStream input = file.getInputStream(metadata)) {
+                JsonObject json = JsonParser.parseString(new String(input.readAllBytes(),
+                        StandardCharsets.UTF_8)).getAsJsonObject();
+                String expectedVersion = tag.replaceFirst("^[vV]", "");
+                if (!"abandonedcity".equals(json.get("id").getAsString())
+                        || !expectedVersion.equals(json.get("version").getAsString())) {
+                    throw new IllegalStateException("JAR не соответствует версии " + tag);
+                }
+            }
+        }
     }
 
     private static int compareVersions(String remote, String local) {
@@ -129,7 +186,7 @@ public final class UpdateChecker {
         catch (Exception ignored) { return 0; }
     }
 
-    record Release(String tag, String fileName, String downloadUrl) {}
+    record Release(String tag, String fileName, String downloadUrl, String sha256) {}
 
     private static final String INSTALLER_SOURCE = """
             import java.nio.file.*;
