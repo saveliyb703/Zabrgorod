@@ -27,6 +27,7 @@ import java.util.jar.JarFile;
 public final class UpdateChecker {
     private static final String RELEASE_API =
             "https://api.github.com/repos/saveliyb703/Zabrgorod/releases/latest";
+    private static final long CHECK_COOLDOWN_NANOS = 30_000_000_000L;
     private static final ExecutorService WORKER = Executors.newSingleThreadExecutor(r -> {
         Thread t = new Thread(r, "AbandonedCity-Updater");
         t.setDaemon(true);
@@ -37,6 +38,7 @@ public final class UpdateChecker {
     private static volatile boolean checked;
     private static volatile long lastCheckNanos;
     private static volatile Release available;
+    private static volatile String lastCheckMessage = "Проверка обновлений ещё не выполнялась.";
     private static boolean shown;
     private static boolean updateMenuWasOpen;
 
@@ -46,11 +48,15 @@ public final class UpdateChecker {
         requestCheck("game startup");
     }
 
-    private static void requestCheck(String reason) {
+    private static boolean requestCheck(String reason) {
         long now = System.nanoTime();
-        if (now - lastCheckNanos < 30_000_000_000L || !CHECKING.compareAndSet(false, true)) return;
+        if (now - lastCheckNanos < CHECK_COOLDOWN_NANOS
+                || !CHECKING.compareAndSet(false, true)) {
+            return false;
+        }
         lastCheckNanos = now;
         checked = false;
+        lastCheckMessage = "Проверяем наличие обновлений...";
         LOGGER.info("Checking for updates ({})", reason);
         WORKER.submit(() -> {
             HttpURLConnection connection = null;
@@ -72,6 +78,7 @@ public final class UpdateChecker {
                             .orElseThrow().getMetadata().getVersion().getFriendlyString();
                     if (compareVersions(tag, current) <= 0) {
                         available = null;
+                        lastCheckMessage = "Установлена последняя версия (" + current + ").";
                         LOGGER.info("Mod is up to date (installed {}, latest {})", current, tag);
                         return;
                     }
@@ -92,10 +99,18 @@ public final class UpdateChecker {
                         }
                     }
                     available = found;
-                    if (found == null) LOGGER.warn("Release {} has no JAR asset with a SHA-256 digest", tag);
-                    else LOGGER.info("Update available: {} (installed {})", tag, current);
+                    if (found == null) {
+                        lastCheckMessage = "Найдена версия " + tag + ", но в релизе нет проверяемого JAR.";
+                        LOGGER.warn("Release {} has no JAR asset with a SHA-256 digest", tag);
+                    } else {
+                        lastCheckMessage = "Доступно обновление " + tag + ".";
+                        LOGGER.info("Update available: {} (installed {})", tag, current);
+                    }
                 }
             } catch (Exception error) {
+                String message = error.getMessage() == null
+                        ? error.getClass().getSimpleName() : error.getMessage();
+                lastCheckMessage = "Ошибка проверки: " + message;
                 LOGGER.warn("Update check failed: {}", error.toString());
             } finally {
                 if (connection != null) connection.disconnect();
@@ -103,9 +118,32 @@ public final class UpdateChecker {
                 CHECKING.set(false);
             }
         });
+        return true;
+    }
+
+    public static void openUpdateMenu(Minecraft minecraft) {
+        if (!CHECKING.get() && (!checked
+                || System.nanoTime() - lastCheckNanos >= CHECK_COOLDOWN_NANOS)) {
+            requestCheck("pause menu update button");
+        }
+
+        if (CHECKING.get()) {
+            minecraft.setScreen(UpdateScreen.checking());
+        } else if (available != null) {
+            minecraft.setScreen(new UpdateScreen(available));
+        } else {
+            minecraft.setScreen(new UpdateScreen(null, lastCheckMessage));
+        }
     }
 
     public static void onClientTick(Minecraft minecraft) {
+        if (minecraft.screen instanceof UpdateScreen updateScreen
+                && updateScreen.isWaitingForCheck() && checked && !CHECKING.get()) {
+            if (available != null) minecraft.setScreen(new UpdateScreen(available));
+            else minecraft.setScreen(new UpdateScreen(null, lastCheckMessage));
+            return;
+        }
+
         boolean menuOpen = minecraft.screen instanceof InventoryScreen
                 || minecraft.screen instanceof CreativeModeInventoryScreen
                 || minecraft.screen instanceof PauseScreen;
