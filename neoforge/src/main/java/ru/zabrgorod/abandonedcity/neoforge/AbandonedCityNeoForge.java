@@ -5,6 +5,8 @@ import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.monster.Zombie;
+import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.minecraft.world.level.chunk.LevelChunk;
 
 @Mod(AbandonedCityNeoForge.MOD_ID)
@@ -16,6 +18,10 @@ public final class AbandonedCityNeoForge {
         ModItems.ITEMS.register(modEventBus);
         ModCreativeTabs.TABS.register(modEventBus);
         NeoForge.EVENT_BUS.addListener(CityCommands::register);
+        // Cancel zombies, husks, drowned and other Zombie subclasses at spawn/load time.
+        NeoForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
+            if (event.getEntity() instanceof Zombie) event.setCanceled(true);
+        });
         NeoForge.EVENT_BUS.addListener((ChunkEvent.Load event) -> {
             if (!event.isNewChunk() || !(event.getLevel() instanceof ServerLevel level)
                     || !(event.getChunk() instanceof LevelChunk chunk)
