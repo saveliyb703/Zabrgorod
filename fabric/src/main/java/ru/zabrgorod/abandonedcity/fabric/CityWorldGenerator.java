@@ -170,51 +170,55 @@ public final class CityWorldGenerator {
                                   int style, long seed) {
         Block floor = modBlock("rubble_concrete");
         Block roof = modBlock("city_brick");
+        Block concrete = modBlock("rubble_concrete");
+        int floors = height / 3;
+        int middleX = width / 2;
 
-        // Remove the original terrain and vegetation from the full building footprint.
-        // The surface heightmap includes trees and other generated vegetation, so this
-        // clears hills and foliage that would otherwise remain inside the finished ruin.
+        // Cut the building out of the original terrain and support it on uneven ground.
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < depth; z++) {
                 int terrainTop = surface(chunk, x0 + x, z0 + z);
-                int clearTop = Math.max(y + height + 1, terrainTop);
+                int clearTop = Math.max(terrainTop, y + height + 3);
                 for (int clearY = y + 1; clearY <= clearTop; clearY++) {
                     set(level, x0 + x, clearY, z0 + z, Blocks.AIR);
                 }
-            }
-        }
-
-        // Broken foundation and interior floors.
-        for (int x = 0; x < width; x++) {
-            for (int z = 0; z < depth; z++) {
-                set(level, x0 + x, y, z0 + z,
-                        Math.floorMod(x * 13 + z * 7 + (int) seed, 5) == 0
-                                ? Blocks.GRAVEL : floor);
-                for (int floorLevel = 1; floorLevel < height; floorLevel += 3) {
-                    if (Math.floorMod(x * 5 + z * 11 + floorLevel + (int) seed, 6) != 0) {
-                        set(level, x0 + x, y + floorLevel, z0 + z,
-                                Math.floorMod(x + z, 4) == 0 ? Blocks.OAK_PLANKS : floor);
-                    }
+                for (int supportY = terrainTop + 1; supportY < y; supportY++) {
+                    set(level, x0 + x, supportY, z0 + z, concrete);
                 }
+                Block foundation = Math.floorMod(x * 13 + z * 7 + (int) seed, 7) == 0
+                        ? Blocks.GRAVEL : floor;
+                set(level, x0 + x, y, z0 + z, foundation);
             }
         }
 
-        // Outer shell: windows, missing wall sections and a broken entrance.
+        // Reinforced outer shell. Windows are planned in pairs instead of random holes.
         for (int x = 0; x < width; x++) {
             for (int z = 0; z < depth; z++) {
                 boolean edge = x == 0 || z == 0 || x == width - 1 || z == depth - 1;
                 if (!edge) continue;
+                boolean corner = (x == 0 || x == width - 1) && (z == 0 || z == depth - 1);
+
                 for (int h = 1; h <= height; h++) {
-                    boolean doorway = z == 0 && x >= width / 2 - 1 && x <= width / 2 && h <= 2;
-                    boolean windowLevel = h % 3 == 2;
-                    boolean windowPosition = (x + z) % 3 == 0;
-                    boolean missingWall = Math.floorMod(x * 19 + z * 23 + h * 31 + (int) seed, 17) == 0;
+                    int localHeight = (h - 1) % 3 + 1;
+                    boolean entrance = z == 0 && x >= middleX - 1 && x <= middleX
+                            && h <= 2;
+                    boolean frontWindow = (z == 0 || z == depth - 1)
+                            && x >= 1 && x <= width - 2
+                            && (x % 4 == 1 || x % 4 == 2);
+                    boolean sideWindow = (x == 0 || x == width - 1)
+                            && z >= 1 && z <= depth - 2
+                            && (z % 4 == 1 || z % 4 == 2);
+                    boolean window = (frontWindow || sideWindow) && localHeight <= 2;
                     Block block;
-                    if (doorway || missingWall) {
+
+                    if (entrance) {
                         block = Blocks.AIR;
-                    } else if (windowLevel && windowPosition) {
-                        block = Math.floorMod(x + z + h, 3) == 0
-                                ? Blocks.GLASS_PANE : Blocks.AIR;
+                    } else if (window) {
+                        int damage = Math.floorMod(x * 19 + z * 23 + h * 31 + (int) seed, 10);
+                        block = damage < 2 ? Blocks.AIR
+                                : damage < 4 ? Blocks.OAK_PLANKS : Blocks.GLASS_PANE;
+                    } else if (corner || localHeight == 3) {
+                        block = concrete;
                     } else {
                         block = wall;
                     }
@@ -223,48 +227,129 @@ public final class CityWorldGenerator {
             }
         }
 
-        // Roofs are intentionally incomplete, with a collapsed corner.
-        int roofY = y + height + 1;
-        for (int x = 0; x < width; x++) {
-            for (int z = 0; z < depth; z++) {
-                int pattern = Math.floorMod(x * 31 + z * 17 + (int) seed, 9);
-                if (pattern > 1 && !(x > width - 3 && z < 3)) {
-                    set(level, x0 + x, roofY, z0 + z, roof);
+        // Solid intermediate floors with a little structural damage.
+        for (int story = 1; story < floors; story++) {
+            int floorY = y + story * 3;
+            for (int x = 1; x < width - 1; x++) {
+                for (int z = 1; z < depth - 1; z++) {
+                    int damage = Math.floorMod(x * 5 + z * 11 + story * 17 + (int) seed, 11);
+                    if (damage > 1) {
+                        set(level, x0 + x, floorY, z0 + z,
+                                damage == 2 ? Blocks.OAK_PLANKS : floor);
+                    }
                 }
             }
         }
 
-        // Shopfront awning or factory chimney makes silhouettes less repetitive.
-        if (style == 1) {
-            for (int x = 1; x < width - 1; x++) {
-                set(level, x0 + x, y + 3, z0, x % 2 == 0 ? Blocks.RED_WOOL : Blocks.WHITE_WOOL);
+        // Interior partitions create rooms and corridors rather than one empty box.
+        for (int story = 0; story < floors; story++) {
+            int storyY = y + story * 3;
+            int partitionZ = depth / 2;
+            for (int x = 2; x < width - 2; x++) {
+                if (x >= middleX - 1 && x <= middleX + 1) continue;
+                for (int h = 1; h <= 2; h++) {
+                    if (Math.floorMod(x * 7 + h * 3 + story + (int) seed, 9) != 0) {
+                        set(level, x0 + x, storyY + h, z0 + partitionZ, wall);
+                    }
+                }
             }
+        }
+
+        // A proper entrance threshold and a concrete lintel make the front legible.
+        set(level, x0 + middleX - 1, y, z0 - 1, Blocks.STONE_BRICK_SLAB);
+        set(level, x0 + middleX, y, z0 - 1, Blocks.STONE_BRICK_SLAB);
+        set(level, x0 + middleX - 1, y + 3, z0, concrete);
+        set(level, x0 + middleX, y + 3, z0, concrete);
+
+        // Roof slab, broken parapet and a different rooftop silhouette for each building type.
+        int roofY = y + height + 1;
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < depth; z++) {
+                boolean edge = x == 0 || z == 0 || x == width - 1 || z == depth - 1;
+                int damage = Math.floorMod(x * 31 + z * 17 + (int) seed, 12);
+                if (damage > 1) {
+                    set(level, x0 + x, roofY, z0 + z, roof);
+                }
+                if (edge && Math.floorMod(x * 13 + z * 7 + (int) seed, 5) != 0) {
+                    set(level, x0 + x, roofY + 1, z0 + z, concrete);
+                }
+            }
+        }
+
+        if (style == 0) {
+            // Apartment block: a rooftop water tank and a narrow service frame.
+            int tankX = x0 + width / 2;
+            int tankZ = z0 + depth / 2;
+            set(level, tankX, roofY + 1, tankZ, Blocks.BARREL);
+            set(level, tankX - 1, roofY + 1, tankZ, Blocks.IRON_BARS);
+            set(level, tankX + 1, roofY + 1, tankZ, Blocks.IRON_BARS);
+            set(level, tankX, roofY + 1, tankZ - 1, Blocks.IRON_BARS);
+            set(level, tankX, roofY + 1, tankZ + 1, Blocks.IRON_BARS);
+            set(level, x0 + width - 2, roofY + 1, z0 + 1, Blocks.COBBLESTONE_WALL);
+            set(level, x0 + width - 2, roofY + 2, z0 + 1, Blocks.IRON_BARS);
+        } else if (style == 1) {
+            // Shopfront: a projecting dark awning and two metal supports.
+            for (int x = 1; x < width - 1; x++) {
+                set(level, x0 + x, y + 3, z0 - 1, Blocks.DARK_OAK_SLAB);
+            }
+            set(level, x0 + 1, y + 2, z0 - 1, Blocks.IRON_BARS);
+            set(level, x0 + width - 2, y + 2, z0 - 1, Blocks.IRON_BARS);
         } else if (style == 2) {
+            // Factory ruin: two chimneys, one collapsed lower than the other.
             int chimneyX = x0 + width - 2;
             int chimneyZ = z0 + depth - 2;
             for (int h = 1; h <= 5; h++) {
                 set(level, chimneyX, roofY + h, chimneyZ, Blocks.BRICKS);
             }
             set(level, chimneyX, roofY + 6, chimneyZ, Blocks.COBBLESTONE_WALL);
+            for (int h = 1; h <= 3; h++) {
+                set(level, x0 + 1, roofY + h, z0 + depth - 2, Blocks.IRON_BARS);
+            }
+            set(level, x0 + 1, roofY + 4, z0 + depth - 2, Blocks.CAULDRON);
+        } else {
+            // Residential ruin: a damaged upper-floor balcony.
+            for (int x = 2; x < width - 2; x++) {
+                if (Math.floorMod(x + (int) seed, 5) != 0) {
+                    set(level, x0 + x, y + 3, z0 - 1, Blocks.DARK_OAK_SLAB);
+                    set(level, x0 + x, y + 4, z0 - 1, Blocks.IRON_BARS);
+                }
+            }
         }
 
-        // Debris gathers at the foot of broken walls; moss and weeds reclaim corners.
+        // Furnish each ruined building so the interior has a readable purpose.
+        for (int story = 0; story < floors; story++) {
+            int storyY = y + story * 3;
+            if (style == 1) {
+                set(level, x0 + 2, storyY + 1, z0 + 2, Blocks.BARREL);
+                set(level, x0 + 3, storyY + 1, z0 + 2, Blocks.CRAFTING_TABLE);
+                set(level, x0 + width - 2, storyY + 1, z0 + depth - 2, Blocks.CHEST);
+            } else if (style == 2) {
+                set(level, x0 + 2, storyY + 1, z0 + 2, Blocks.FURNACE);
+                set(level, x0 + 3, storyY + 1, z0 + 2, Blocks.BLAST_FURNACE);
+                set(level, x0 + width - 2, storyY + 1, z0 + depth - 2, Blocks.CAULDRON);
+            } else if (style == 0) {
+                set(level, x0 + 2, storyY + 1, z0 + 2, Blocks.BOOKSHELF);
+                set(level, x0 + width - 2, storyY + 1, z0 + 2, Blocks.BARREL);
+                set(level, x0 + width - 2, storyY + 2, z0 + 2, Blocks.COBWEB);
+            } else {
+                set(level, x0 + 2, storyY + 1, z0 + 2, Blocks.BARREL);
+                set(level, x0 + 2, storyY + 1, z0 + 3, Blocks.CHEST);
+                set(level, x0 + width - 2, storyY + 2, z0 + depth - 2, Blocks.COBWEB);
+            }
+            if (story == 0) {
+                set(level, x0 + middleX, storyY + 2, z0 + depth / 2, Blocks.LANTERN);
+            }
+        }
+
+        // Rubble gathers outside broken walls and at the exposed foundation.
         for (int x = -1; x <= width; x++) {
             for (int z = -1; z <= depth; z++) {
                 if (x >= 0 && x < width && z >= 0 && z < depth) continue;
                 int roll = Math.floorMod(x * 37 + z * 53 + (int) seed, 13);
-                if (roll == 0) set(level, x0 + x, y, z0 + z, modBlock("rubble_concrete"));
+                if (roll == 0) set(level, x0 + x, y, z0 + z, floor);
                 else if (roll == 1) set(level, x0 + x, y, z0 + z, modBlock("dirty_bricks"));
                 else if (roll == 2) set(level, x0 + x, y, z0 + z, modBlock("rusted_metal"));
             }
-        }
-
-        // Interior traces: cobwebs, rubble and a few surviving timber supports.
-        set(level, x0 + 1, y + 1, z0 + 1, modBlock("barricade"));
-        set(level, x0 + width - 2, y + 1, z0 + depth - 2, modBlock("supply_crate"));
-        if (height >= 6) {
-            set(level, x0 + 2, y + 4, z0 + 2, Blocks.OAK_LOG);
-            set(level, x0 + 2, y + 5, z0 + 2, Blocks.OAK_LOG);
         }
 
         // A hostile scavenger guards some ruins; no zombie entities are used.
