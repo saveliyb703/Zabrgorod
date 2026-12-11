@@ -261,6 +261,8 @@ public final class AbandonedCityFabric implements ModInitializer {
         }
     }
 
+    public static Item getModItem(String name) { return MOD_ITEMS.get(name); }
+
     private static ResourceKey<Item> itemKey(String name) {
         return ResourceKey.create(Registries.ITEM, id(name));
     }
