@@ -1,1 +1,1 @@
-{"parent":"minecraft:block/cube_all","textures":{"all":"minecraft:block/cobblestone"}}
+{"parent":"minecraft:block/cube_all","textures":{"all":"abandonedcity:block/rubble_concrete"}}

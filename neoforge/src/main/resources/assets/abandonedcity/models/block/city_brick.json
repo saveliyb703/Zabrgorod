@@ -1,1 +1,1 @@
-{"parent":"minecraft:block/cube_all","textures":{"all":"minecraft:block/stone_bricks"}}
+{"parent":"minecraft:block/cube_all","textures":{"all":"abandonedcity:block/city_brick"}}
