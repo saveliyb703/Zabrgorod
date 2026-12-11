@@ -6,6 +6,9 @@ import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
@@ -196,6 +199,22 @@ public final class CityWorldGenerator {
         if (height >= 6) {
             set(level, x0 + 2, y + 4, z0 + 2, Blocks.OAK_LOG);
             set(level, x0 + 2, y + 5, z0 + 2, Blocks.OAK_LOG);
+        }
+
+        // About one abandoned supply cache per three generated buildings.
+        if (Math.floorMod(seed, 3) == 0) {
+            BlockPos chestPos = new BlockPos(x0 + width / 2, y + 1, z0 + depth / 2);
+            level.setBlock(chestPos, Blocks.CHEST.defaultBlockState(), 3);
+            if (level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest) {
+                int variant = (int) Math.floorMod(seed >>> 7, 4);
+                chest.setItem(0, new ItemStack(Items.IRON_INGOT, 3 + variant * 2));
+                chest.setItem(1, new ItemStack(Items.EMERALD, 1 + variant));
+                chest.setItem(2, new ItemStack(Items.BREAD, 2 + variant));
+                if (variant == 0) chest.setItem(3, new ItemStack(Items.DIAMOND, 1));
+                if (variant == 1) chest.setItem(3, new ItemStack(Items.GOLD_INGOT, 4));
+                if (variant == 2) chest.setItem(3, new ItemStack(Items.GOLDEN_APPLE, 1));
+                if (variant == 3) chest.setItem(3, new ItemStack(Items.IRON_PICKAXE, 1));
+            }
         }
     }
 
