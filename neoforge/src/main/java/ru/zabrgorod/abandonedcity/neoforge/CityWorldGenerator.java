@@ -9,6 +9,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
@@ -199,6 +202,18 @@ public final class CityWorldGenerator {
         if (height >= 6) {
             set(level, x0 + 2, y + 4, z0 + 2, Blocks.OAK_LOG);
             set(level, x0 + 2, y + 5, z0 + 2, Blocks.OAK_LOG);
+        }
+
+        // A hostile scavenger guards some ruins; no zombie entities are used.
+        if (Math.floorMod(seed >>> 3, 5) == 0) {
+            var raider = EntityType.VINDICATOR.create(level, EntitySpawnReason.COMMAND);
+            if (raider != null) {
+                raider.setPos(x0 + width / 2.0D + 0.5D, y + 1.0D, z0 + depth / 2.0D + 0.5D);
+                raider.setCustomName(Component.literal("Городской мародёр"));
+                raider.setCustomNameVisible(true);
+                raider.setPersistenceRequired();
+                level.addFreshEntity(raider);
+            }
         }
 
         // About one abandoned supply cache per three generated buildings.
