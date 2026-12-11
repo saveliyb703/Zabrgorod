@@ -148,7 +148,7 @@ public final class CityWorldGenerator {
         for (int x = localX; x < Math.min(16, localX + width); x++) {
             for (int z = localZ; z < Math.min(16, localZ + depth); z++) {
                 int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
-                for (int y = chunk.getMinBuildHeight(); y < top; y++) {
+                for (int y = level.getMinBuildHeight(); y < top; y++) {
                     BlockPos pos = new BlockPos(startX + x, y, startZ + z);
                     var state = level.getBlockState(pos);
                     if (state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)) {
