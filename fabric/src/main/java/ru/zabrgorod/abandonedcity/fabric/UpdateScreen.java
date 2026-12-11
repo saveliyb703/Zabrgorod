@@ -45,7 +45,9 @@ public final class UpdateScreen extends Screen {
 
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
-        renderBackground(graphics, mouseX, mouseY, partialTick);
+        // Draw a simple dim background. Calling renderBackground here triggers a second blur
+        // on Minecraft 1.21.11 when another screen has already blurred this frame.
+        graphics.fill(0, 0, this.width, this.height, 0xD0101010);
         int center = this.width / 2;
         graphics.drawCenteredString(this.font, "Abandoned City", center, this.height / 2 - 48, 0xFFFFFF);
         if (status == null) {
