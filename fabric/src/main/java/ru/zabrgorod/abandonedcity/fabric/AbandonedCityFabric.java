@@ -52,8 +52,13 @@ public final class AbandonedCityFabric implements ModInitializer {
     @Override
     public void onInitialize() {
         registerItem("scrap", new Item.Properties());
-        registerItem("canned_food", new Item.Properties().food(
-                new FoodProperties.Builder().nutrition(6).saturationModifier(0.6F).build()));
+        FoodProperties freshCannedFood = new FoodProperties.Builder()
+                .nutrition(6).saturationModifier(0.6F).build();
+        FoodProperties spoiledCannedFood = new FoodProperties.Builder()
+                .nutrition(2).saturationModifier(0.1F).build();
+        registerCustomItem("canned_food", new PerishableFoodItem(
+                new Item.Properties().setId(itemKey("canned_food")).food(freshCannedFood),
+                spoiledCannedFood));
         registerItem("expired_canned_food", new Item.Properties().food(
                 new FoodProperties.Builder().nutrition(2).saturationModifier(0.1F).build()));
         registerItem("pistol_ammo", new Item.Properties());
