@@ -31,15 +31,14 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 /**
- * Deterministic abandoned-city districts. Chunks are decorated only when
+ * An endless deterministic abandoned-city grid. Chunks are decorated only when
  * first generated; saved chunks are never rebuilt when the player returns.
  */
 public final class CityWorldGenerator {
     private record PendingGeneration(ServerLevel level, LevelChunk chunk) {}
     private static final Queue<PendingGeneration> PENDING = new ConcurrentLinkedQueue<>();
     private static final Map<ServerLevel, PreGenerationState> PRE_GENERATION = new HashMap<>();
-    private static final int REGION_CHUNKS = 8;
-    private static final int CITY_RADIUS = 1;
+    private static final int REGION_CHUNKS = 16;
     private static final int PRE_GENERATION_RADIUS = 64;
     private static final int MAX_PRE_GENERATION_IN_FLIGHT = 2;
     private static final int PRE_GENERATION_SCAN_INTERVAL = 20;
@@ -151,26 +150,14 @@ public final class CityWorldGenerator {
 
         // The pre-generation queue requests chunks that were not loaded before.
         // Do not discard their city pass just because the player moved meanwhile.
-        ChunkPos spawnChunk = new ChunkPos(level.getRespawnData().pos());
-        int spawnCityCenterX = spawnChunk.x + 3;
-        int spawnCityCenterZ = spawnChunk.z + 3;
-        boolean spawnDistrictChunk = Math.abs(chunkPos.x - spawnCityCenterX) <= CITY_RADIUS
-                && Math.abs(chunkPos.z - spawnCityCenterZ) <= CITY_RADIUS;
         int regionX = Math.floorDiv(chunkPos.x, REGION_CHUNKS);
         int regionZ = Math.floorDiv(chunkPos.z, REGION_CHUNKS);
         long regionHash = mix(level.getSeed() ^ (long) regionX * 341873128712L
                 ^ (long) regionZ * 132897987541L);
 
-        // Every 8x8-chunk region gets its own district. This pattern continues
-        // across the entire Overworld; the pre-generation radius is not a world limit.
-        int centerX = regionX * REGION_CHUNKS + 2 + (int) Math.floorMod(regionHash >>> 8, 3);
-        int centerZ = regionZ * REGION_CHUNKS + 2 + (int) Math.floorMod(regionHash >>> 16, 3);
-        if (spawnDistrictChunk) {
-            centerX = spawnCityCenterX;
-            centerZ = spawnCityCenterZ;
-        }
-        if (Math.abs(chunkPos.x - centerX) > CITY_RADIUS
-                || Math.abs(chunkPos.z - centerZ) > CITY_RADIUS) return;
+        // No distance or region gate: every newly generated Overworld chunk gets
+        // a chance to become part of the endless abandoned-city grid. Terrain
+        // validation below decides whether this particular chunk can be built on.
 
         int startX = chunkPos.getMinBlockX();
         int startZ = chunkPos.getMinBlockZ();
