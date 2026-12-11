@@ -304,6 +304,11 @@ public final class AbandonedCityFabric implements ModInitializer {
 
     public static Item getModItem(String name) { return MOD_ITEMS.get(name); }
 
+    public static Block getModBlock(String name) {
+        Item item = MOD_ITEMS.get(name);
+        return item instanceof BlockItem blockItem ? blockItem.getBlock() : Blocks.AIR;
+    }
+
     private static <T extends Mob> EntityType<T> registerMob(
             String name, EntityType.EntityFactory<T> factory, AttributeSupplier.Builder attributes) {
         ResourceKey<EntityType<?>> key = ResourceKey.create(Registries.ENTITY_TYPE, id(name));
