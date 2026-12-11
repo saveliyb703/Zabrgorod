@@ -349,8 +349,8 @@ public final class CityWorldGenerator {
                 set(level, x0 + x, y + 4, z0 + z, modBlock("rusted_metal"));
             }
         }
-        set(level, x0 + 2, y + 1, z0 + 2, modBlock("supply_crate"));
-        set(level, x0 + 7, y + 1, z0 + 2, modBlock("barricade"));
+        set(level, x0 + 2, y + 1, z0 + 2, Blocks.LANTERN);
+        set(level, x0 + 7, y + 1, z0 + 2, Blocks.LANTERN);
 
         BlockPos chestPos = new BlockPos(x0 + 2, y + 1, z0 + 6);
         level.setBlock(chestPos, Blocks.CHEST.defaultBlockState(), 3);
