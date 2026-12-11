@@ -13,6 +13,8 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.trading.ItemCost;
+import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
@@ -97,6 +99,19 @@ public final class CityCommands {
             trader.setCustomName(Component.literal("Торговец убежища"));
             trader.setCustomNameVisible(true);
             trader.setPersistenceRequired();
+            trader.getOffers().clear();
+            trader.getOffers().add(new MerchantOffer(new ItemCost(ModItems.SCRAP.get(), 8),
+                    new ItemStack(Items.EMERALD, 1), 16, 2, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 4),
+                    new ItemStack(ModItems.CANNED_FOOD.get(), 3), 16, 2, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 7),
+                    new ItemStack(ModItems.PISTOL_AMMO.get(), 16), 12, 3, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 10),
+                    new ItemStack(ModItems.RIFLE_AMMO.get(), 16), 10, 4, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 8),
+                    new ItemStack(ModItems.SHOTGUN_SHELL.get(), 12), 10, 4, 0.05F));
+            trader.getOffers().add(new MerchantOffer(new ItemCost(Items.EMERALD, 24),
+                    new ItemStack(ModItems.KEVLAR_VEST.get(), 1), 3, 8, 0.05F));
             level.addFreshEntity(trader);
         }
         player.sendSystemMessage(Component.literal("Убежище построено: внутри сундук с припасами, рядом торговец."));
