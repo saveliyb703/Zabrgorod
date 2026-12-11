@@ -300,7 +300,7 @@ public final class CityWorldGenerator {
      * The shelter stays inside that chunk so generation never edits unloaded neighbours.
      */
     private static void generateSpawnShelter(ServerLevel level, ChunkPos chunkPos) {
-        BlockPos worldSpawn = level.getSharedSpawnPos();
+        BlockPos worldSpawn = level.getRespawnData().pos();
         if (chunkPos.x != Math.floorDiv(worldSpawn.getX(), 16)
                 || chunkPos.z != Math.floorDiv(worldSpawn.getZ(), 16)) return;
 
