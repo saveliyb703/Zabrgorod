@@ -93,7 +93,7 @@ public final class CityWorldGenerator {
                 || Math.abs(chunkPos.z - centerZ) > CITY_RADIUS) return;
 
         // Clear tree canopies and trunks before sampling the city plot.
-        clearTrees(level, chunk, chunk.getMinBuildHeight());
+        clearTrees(level, chunk, 0, 0, 16, 16);
 
         int startX = chunkPos.getMinBlockX();
         int startZ = chunkPos.getMinBlockZ();
@@ -142,13 +142,13 @@ public final class CityWorldGenerator {
     }
 
     /** Remove complete tree canopies and trunks from a generated city chunk. */
-    private static void clearTrees(ServerLevel level, LevelChunk chunk, int minY) {
+    private static void clearTrees(ServerLevel level, LevelChunk chunk, int localX, int localZ, int width, int depth) {
         int startX = chunk.getPos().getMinBlockX();
         int startZ = chunk.getPos().getMinBlockZ();
-        for (int x = 0; x < 16; x++) {
-            for (int z = 0; z < 16; z++) {
+        for (int x = localX; x < Math.min(16, localX + width); x++) {
+            for (int z = localZ; z < Math.min(16, localZ + depth); z++) {
                 int top = chunk.getHeight(Heightmap.Types.WORLD_SURFACE, x, z);
-                for (int y = minY; y < top; y++) {
+                for (int y = chunk.getMinBuildHeight(); y < top; y++) {
                     BlockPos pos = new BlockPos(startX + x, y, startZ + z);
                     var state = level.getBlockState(pos);
                     if (state.is(BlockTags.LOGS) || state.is(BlockTags.LEAVES)) {
@@ -476,7 +476,7 @@ public final class CityWorldGenerator {
 
         int x0 = chunkPos.getMinBlockX() + 3;
         int z0 = chunkPos.getMinBlockZ() + 3;
-        clearTrees(level, chunk, chunk.getMinBuildHeight());
+        clearTrees(level, chunk, x0 - chunkPos.getMinBlockX(), z0 - chunkPos.getMinBlockZ(), 10, 10);
         int minY = Integer.MAX_VALUE;
         int maxY = Integer.MIN_VALUE;
         for (int x = 0; x < 10; x++) {
