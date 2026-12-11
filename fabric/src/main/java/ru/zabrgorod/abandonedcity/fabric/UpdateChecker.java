@@ -131,6 +131,7 @@ public final class UpdateChecker {
         if (CHECKING.get()) {
             minecraft.setScreen(UpdateScreen.checking());
         } else if (available != null) {
+            shown = true;
             minecraft.setScreen(new UpdateScreen(available));
         } else {
             minecraft.setScreen(new UpdateScreen(null, lastCheckMessage));
@@ -140,8 +141,12 @@ public final class UpdateChecker {
     public static void onClientTick(Minecraft minecraft) {
         if (minecraft.screen instanceof UpdateScreen updateScreen
                 && updateScreen.isWaitingForCheck() && checked && !CHECKING.get()) {
-            if (available != null) minecraft.setScreen(new UpdateScreen(available));
-            else minecraft.setScreen(new UpdateScreen(null, lastCheckMessage));
+            if (available != null) {
+                shown = true;
+                minecraft.setScreen(new UpdateScreen(available));
+            } else {
+                minecraft.setScreen(new UpdateScreen(null, lastCheckMessage));
+            }
             return;
         }
 
