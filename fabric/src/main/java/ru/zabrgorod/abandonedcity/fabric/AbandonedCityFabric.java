@@ -10,6 +10,7 @@ import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerChunkEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.object.builder.v1.entity.FabricDefaultAttributeRegistry;
 import net.fabricmc.fabric.api.itemgroup.v1.FabricItemGroup;
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
@@ -121,8 +122,10 @@ public final class AbandonedCityFabric implements ModInitializer {
             }
         });
 
+        // Chunk generation only queues work; actual city construction is spread over server ticks.
         ServerChunkEvents.CHUNK_GENERATE.register((level, chunk) ->
                 CityWorldGenerator.generate(level, chunk));
+        ServerTickEvents.END_SERVER_TICK.register(CityWorldGenerator::processPending);
 
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
                 registerCommands(dispatcher));
