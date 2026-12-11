@@ -114,7 +114,11 @@ public final class AbandonedCityFabric implements ModInitializer {
 
         // Remove zombies and all vanilla zombie variants as soon as they enter a server world.
         ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
-            if (entity instanceof Zombie) entity.discard();
+            if (entity instanceof Zombie
+                    || entity.getType() == EntityType.ZOMBIE_HORSE
+                    || entity.getType() == EntityType.ZOMBIE_NAUTILUS) {
+                entity.discard();
+            }
         });
 
         ServerChunkEvents.CHUNK_GENERATE.register((level, chunk) ->
