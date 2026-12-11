@@ -4,6 +4,10 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import java.io.InputStream;
 import java.net.HttpURLConnection;
@@ -27,61 +31,88 @@ public final class UpdateChecker {
         t.setDaemon(true);
         return t;
     });
-    private static final AtomicBoolean CHECKED = new AtomicBoolean(false);
+    private static final Logger LOGGER = LoggerFactory.getLogger("AbandonedCity/Updater");
+    private static final AtomicBoolean CHECKING = new AtomicBoolean(false);
+    private static volatile boolean checked;
+    private static volatile long lastCheckNanos;
     private static volatile Release available;
     private static boolean shown;
+    private static boolean updateMenuWasOpen;
 
     private UpdateChecker() {}
 
     public static void initialize() {
+        requestCheck("game startup");
+    }
+
+    private static void requestCheck(String reason) {
+        long now = System.nanoTime();
+        if (now - lastCheckNanos < 30_000_000_000L || !CHECKING.compareAndSet(false, true)) return;
+        lastCheckNanos = now;
+        checked = false;
+        LOGGER.info("Checking for updates ({})", reason);
         WORKER.submit(() -> {
+            HttpURLConnection connection = null;
             try {
-                HttpURLConnection connection = (HttpURLConnection) URI.create(RELEASE_API).toURL().openConnection();
+                connection = (HttpURLConnection) URI.create(RELEASE_API).toURL().openConnection();
                 connection.setRequestProperty("Accept", "application/vnd.github+json");
                 connection.setRequestProperty("User-Agent", "AbandonedCity-Mod-Updater");
                 connection.setConnectTimeout(7000);
                 connection.setReadTimeout(7000);
-                try {
-                    int response = connection.getResponseCode();
-                    if (response != HttpURLConnection.HTTP_OK) {
-                        throw new IllegalStateException("GitHub вернул HTTP " + response);
+                int response = connection.getResponseCode();
+                if (response != HttpURLConnection.HTTP_OK) {
+                    throw new IllegalStateException("GitHub вернул HTTP " + response);
+                }
+                try (InputStream input = connection.getInputStream()) {
+                    JsonObject json = JsonParser.parseString(new String(input.readAllBytes(),
+                            StandardCharsets.UTF_8)).getAsJsonObject();
+                    String tag = json.get("tag_name").getAsString();
+                    String current = FabricLoader.getInstance().getModContainer("abandonedcity")
+                            .orElseThrow().getMetadata().getVersion().getFriendlyString();
+                    if (compareVersions(tag, current) <= 0) {
+                        available = null;
+                        LOGGER.info("Mod is up to date (installed {}, latest {})", current, tag);
+                        return;
                     }
-                    try (InputStream input = connection.getInputStream()) {
-                        JsonObject json = JsonParser.parseString(new String(input.readAllBytes(),
-                                StandardCharsets.UTF_8)).getAsJsonObject();
-                        String tag = json.get("tag_name").getAsString();
-                        String current = FabricLoader.getInstance().getModContainer("abandonedcity")
-                                .orElseThrow().getMetadata().getVersion().getFriendlyString();
-                        if (compareVersions(tag, current) <= 0) return;
 
-                        var assets = json.getAsJsonArray("assets");
-                        for (var element : assets) {
-                            JsonObject asset = element.getAsJsonObject();
-                            String name = asset.get("name").getAsString();
-                            String digest = asset.has("digest") && !asset.get("digest").isJsonNull()
-                                    ? asset.get("digest").getAsString() : "";
-                            if (name.endsWith(".jar") && !name.endsWith("-sources.jar")
-                                    && digest.matches("sha256:[0-9a-fA-F]{64}")) {
-                                available = new Release(tag, name,
-                                        asset.get("browser_download_url").getAsString(),
-                                        digest.substring("sha256:".length()).toLowerCase());
-                                break;
-                            }
+                    var assets = json.getAsJsonArray("assets");
+                    Release found = null;
+                    for (var element : assets) {
+                        JsonObject asset = element.getAsJsonObject();
+                        String name = asset.get("name").getAsString();
+                        String digest = asset.has("digest") && !asset.get("digest").isJsonNull()
+                                ? asset.get("digest").getAsString() : "";
+                        if (name.endsWith(".jar") && !name.endsWith("-sources.jar")
+                                && digest.matches("sha256:[0-9a-fA-F]{64}")) {
+                            found = new Release(tag, name,
+                                    asset.get("browser_download_url").getAsString(),
+                                    digest.substring("sha256:".length()).toLowerCase());
+                            break;
                         }
                     }
-                } finally {
-                    connection.disconnect();
+                    available = found;
+                    if (found == null) LOGGER.warn("Release {} has no JAR asset with a SHA-256 digest", tag);
+                    else LOGGER.info("Update available: {} (installed {})", tag, current);
                 }
-            } catch (Exception ignored) {
-                // Offline, rate-limited, or no valid signed-by-digest release: keep the game unaffected.
+            } catch (Exception error) {
+                LOGGER.warn("Update check failed: {}", error.toString());
             } finally {
-                CHECKED.set(true);
+                if (connection != null) connection.disconnect();
+                checked = true;
+                CHECKING.set(false);
             }
         });
     }
 
     public static void onClientTick(Minecraft minecraft) {
-        if (!CHECKED.get() || shown || available == null || minecraft.player == null
+        boolean menuOpen = minecraft.screen instanceof InventoryScreen
+                || minecraft.screen instanceof PauseScreen;
+        if (menuOpen && !updateMenuWasOpen) {
+            requestCheck(minecraft.screen instanceof InventoryScreen ? "inventory opened" : "pause menu opened");
+        }
+        updateMenuWasOpen = menuOpen;
+
+        if (!checked || shown || available == null || minecraft.player == null
                 || minecraft.level == null || minecraft.screen != null) return;
         shown = true;
         minecraft.setScreen(new UpdateScreen(available));
