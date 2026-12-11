@@ -6,6 +6,7 @@ import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.level.ChunkEvent;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.monster.zombie.Zombie;
+import net.minecraft.world.entity.EntityType;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.minecraft.world.level.chunk.LevelChunk;
 
@@ -25,7 +26,11 @@ public final class AbandonedCityNeoForge {
         });
         // Cancel zombies, husks, drowned and other Zombie subclasses at spawn/load time.
         NeoForge.EVENT_BUS.addListener((EntityJoinLevelEvent event) -> {
-            if (event.getEntity() instanceof Zombie) event.setCanceled(true);
+            if (event.getEntity() instanceof Zombie
+                    || event.getEntity().getType() == EntityType.ZOMBIE_HORSE
+                    || event.getEntity().getType() == EntityType.ZOMBIE_NAUTILUS) {
+                event.setCanceled(true);
+            }
         });
         NeoForge.EVENT_BUS.addListener((ChunkEvent.Load event) -> {
             if (!event.isNewChunk() || !(event.getLevel() instanceof ServerLevel level)
