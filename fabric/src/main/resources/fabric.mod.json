@@ -4,7 +4,7 @@
   "version": "${version}",
   "name": "Abandoned City",
   "description": "Постапокалиптический мир, заброшенные города и выживание.",
-  "authors": ["Zabrgorod Team"],
+  "authors": ["CatTeam"],
   "license": "All-Rights-Reserved",
   "environment": "*",
   "entrypoints": { "main": ["ru.zabrgorod.abandonedcity.fabric.AbandonedCityFabric"], "client": ["ru.zabrgorod.abandonedcity.fabric.AbandonedCityClient"] },
