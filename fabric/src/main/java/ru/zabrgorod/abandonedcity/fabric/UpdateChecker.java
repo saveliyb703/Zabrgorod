@@ -6,6 +6,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.PauseScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -106,9 +107,10 @@ public final class UpdateChecker {
 
     public static void onClientTick(Minecraft minecraft) {
         boolean menuOpen = minecraft.screen instanceof InventoryScreen
+                || minecraft.screen instanceof CreativeModeInventoryScreen
                 || minecraft.screen instanceof PauseScreen;
         if (menuOpen && !updateMenuWasOpen) {
-            requestCheck(minecraft.screen instanceof InventoryScreen ? "inventory opened" : "pause menu opened");
+            requestCheck(minecraft.screen instanceof PauseScreen ? "pause menu opened" : "inventory opened");
         }
         updateMenuWasOpen = menuOpen;
 
