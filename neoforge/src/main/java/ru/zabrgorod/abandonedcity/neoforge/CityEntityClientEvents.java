@@ -7,8 +7,7 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 
-@EventBusSubscriber(modid = AbandonedCityNeoForge.MOD_ID,
-        bus = EventBusSubscriber.Bus.MOD, value = Dist.CLIENT)
+@EventBusSubscriber(modid = AbandonedCityNeoForge.MOD_ID, value = Dist.CLIENT)
 public final class CityEntityClientEvents {
     private CityEntityClientEvents() {}
 
