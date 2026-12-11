@@ -10,6 +10,8 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.entity.EntitySpawnReason;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.levelgen.Heightmap;
@@ -210,6 +212,12 @@ public final class CityWorldGenerator {
             var raider = AbandonedCityFabric.CITY_SCAVENGER.create(level, EntitySpawnReason.COMMAND);
             if (raider != null) {
                 raider.setPos(x0 + width / 2.0D + 0.5D, y + 1.0D, z0 + depth / 2.0D + 0.5D);
+                raider.getAttribute(Attributes.MAX_HEALTH).setBaseValue(36.0D);
+                raider.getAttribute(Attributes.ARMOR).setBaseValue(8.0D);
+                raider.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(8.0D);
+                raider.setHealth(36.0F);
+                raider.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+                raider.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CHAINMAIL_HELMET));
                 raider.setCustomName(Component.literal("Городской мародёр"));
                 raider.setCustomNameVisible(true);
                 raider.setPersistenceRequired();
@@ -222,6 +230,12 @@ public final class CityWorldGenerator {
             var scout = AbandonedCityFabric.CITY_SNIPER.create(level, EntitySpawnReason.COMMAND);
             if (scout != null) {
                 scout.setPos(x0 + 2.5D, y + 1.0D, z0 + 2.5D);
+                scout.getAttribute(Attributes.MAX_HEALTH).setBaseValue(28.0D);
+                scout.getAttribute(Attributes.ARMOR).setBaseValue(4.0D);
+                scout.setHealth(28.0F);
+                scout.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.CROSSBOW));
+                scout.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.CHAINMAIL_HELMET));
+                scout.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.LEATHER_CHESTPLATE));
                 scout.setCustomName(Component.literal("Снайпер-мародёр"));
                 scout.setCustomNameVisible(true);
                 scout.setPersistenceRequired();
