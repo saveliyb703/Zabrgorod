@@ -65,20 +65,30 @@ public final class CityWorldGenerator {
      * Only two FULL-chunk requests may be active per dimension at once.
      */
     private static void enqueuePlayerRadius(PreGenerationState state, ChunkPos center) {
+        // Walk only the perimeter of each square ring. The previous nested-square
+        // scan repeated inner coordinates for every ring and wasted over a million
+        // checks per player scan.
         for (int ring = 0; ring <= PRE_GENERATION_RADIUS; ring++) {
-            int ringSquared = ring * ring;
-            int previousSquared = (ring - 1) * (ring - 1);
             for (int dx = -ring; dx <= ring; dx++) {
-                for (int dz = -ring; dz <= ring; dz++) {
-                    int distanceSquared = dx * dx + dz * dz;
-                    if (distanceSquared > ringSquared || (ring > 0 && distanceSquared <= previousSquared)) continue;
-                    int chunkX = center.x + dx;
-                    int chunkZ = center.z + dz;
-                    long key = chunkKey(chunkX, chunkZ);
-                    if (state.knownChunks.add(key)) state.queue.add(new ChunkPos(chunkX, chunkZ));
-                }
+                enqueueIfInsideRadius(state, center, dx, -ring);
+                if (ring > 0) enqueueIfInsideRadius(state, center, dx, ring);
+            }
+            for (int dz = -ring + 1; dz < ring; dz++) {
+                enqueueIfInsideRadius(state, center, -ring, dz);
+                if (ring > 0) enqueueIfInsideRadius(state, center, ring, dz);
             }
         }
+    }
+
+    private static void enqueueIfInsideRadius(PreGenerationState state, ChunkPos center, int dx, int dz) {
+        long distanceSquared = (long) dx * dx + (long) dz * dz;
+        long radiusSquared = (long) PRE_GENERATION_RADIUS * PRE_GENERATION_RADIUS;
+        if (distanceSquared > radiusSquared) return;
+
+        int chunkX = center.x + dx;
+        int chunkZ = center.z + dz;
+        long key = chunkKey(chunkX, chunkZ);
+        if (state.knownChunks.add(key)) state.queue.add(new ChunkPos(chunkX, chunkZ));
     }
 
     private static long chunkKey(int x, int z) {
@@ -93,20 +103,24 @@ public final class CityWorldGenerator {
                 for (var player : level.players()) enqueuePlayerRadius(state, player.chunkPosition());
                 state.scanCooldown = PRE_GENERATION_SCAN_INTERVAL;
             }
-            while (state.inFlight.get() < MAX_PRE_GENERATION_IN_FLIGHT) {
+            // Start at most one new request per server tick. A completed future may
+            // invoke its callback immediately, so a while-loop here could otherwise
+            // drain the entire queue in a single tick.
+            if (state.inFlight.get() < MAX_PRE_GENERATION_IN_FLIGHT) {
                 ChunkPos next = state.queue.poll();
-                if (next == null) break;
-                state.inFlight.incrementAndGet();
-                long key = chunkKey(next.x, next.z);
-                try {
-                    level.getChunkSource().getChunkFuture(next.x, next.z, ChunkStatus.FULL, true)
-                            .whenComplete((result, error) -> {
-                                state.inFlight.decrementAndGet();
-                                if (error != null) state.knownChunks.remove(key);
-                            });
-                } catch (RuntimeException exception) {
-                    state.inFlight.decrementAndGet();
-                    state.knownChunks.remove(key);
+                if (next != null) {
+                    state.inFlight.incrementAndGet();
+                    long key = chunkKey(next.x, next.z);
+                    try {
+                        level.getChunkSource().getChunkFuture(next.x, next.z, ChunkStatus.FULL, true)
+                                .whenComplete((result, error) -> {
+                                    state.inFlight.decrementAndGet();
+                                    if (error != null) state.knownChunks.remove(key);
+                                });
+                    } catch (RuntimeException exception) {
+                        state.inFlight.decrementAndGet();
+                        state.knownChunks.remove(key);
+                    }
                 }
             }
         }
