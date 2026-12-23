@@ -95,11 +95,12 @@ public final class FirearmItem extends Item {
             ItemStack stack = player.getInventory().getItem(slot);
             if (stack.is(ammunition)) available += stack.getCount();
         }
-        if (available < needed) {
-            player.displayClientMessage(Component.literal("Недостаточно патронов для полной перезарядки."), true);
+        if (available <= 0) {
+            player.displayClientMessage(Component.literal("Нет подходящих патронов для перезарядки."), true);
             return false;
         }
-        int remaining = needed;
+        int loaded = Math.min(available, needed);
+        int remaining = loaded;
         for (int slot = 0; slot < player.getInventory().getContainerSize() && remaining > 0; slot++) {
             ItemStack stack = player.getInventory().getItem(slot);
             if (stack.is(ammunition)) {
@@ -108,8 +109,11 @@ public final class FirearmItem extends Item {
                 remaining -= taken;
             }
         }
-        weapon.setDamageValue(0);
-        player.displayClientMessage(Component.literal("Перезарядка завершена: " + magazineSize + " выстр."), true);
+        weapon.setDamageValue(needed - loaded);
+        String status = loaded == needed
+                ? "Перезарядка завершена: " + magazineSize + " выстр."
+                : "Частичная перезарядка: +" + loaded + " выстр. В магазине " + (magazineSize - needed + loaded) + "/" + magazineSize + ".";
+        player.displayClientMessage(Component.literal(status), true);
         return true;
     }
 
